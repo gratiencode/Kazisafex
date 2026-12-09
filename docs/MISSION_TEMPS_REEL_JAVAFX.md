@@ -133,10 +133,12 @@ Implémenté dans `AuthenticatorsResource` et protégé par `@Secured` (tous les
 rôles métier). Le JWT reste celui obtenu par le web via
 `POST /v1/auth/keycloak/exchange`.
 
-Déploiement serveur : image `gratosx/kazisafe-q:1.25.58-q`
-(digest `sha256:73667680…c51a505f`), conteneur recréé, santé `200`.
+Déploiement serveur : image `gratosx/kazisafe-q:1.25.60-q`
+(digest `sha256:889429f6…4d7043cb`), conteneur recréé, santé `200`.
 Vérifications : `GET /v1/auth/session/profile` sans jeton → `403`,
 avec un jeton invalide → `401` (route bien enregistrée), 0 erreur applicative.
+Cette image contient aussi les correctifs de type `INVENTORY` / `COMPTER` /
+`USER_PREFERENCES` et l'enrichissement `describeTenant`.
 
 ## 4. Tests
 
