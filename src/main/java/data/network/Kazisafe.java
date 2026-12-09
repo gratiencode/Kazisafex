@@ -303,6 +303,14 @@ public interface Kazisafe {
     @POST("auth/auth0/web/signin")
     Call<LoginWebResult> desktopSignin(@Body Credentials var1);
 
+    /**
+     * Profil complet de la session applicative courante (utilisateur,
+     * entreprise, contrat, permissions). Utilisé après le login web
+     * (Keycloak + choix du tenant) pour alimenter l'UI desktop.
+     */
+    @GET("auth/session/profile")
+    Call<LoginWebResult> getSessionProfile();
+
     @POST("auth/auth0/signin")
     Call<ResponseBody> login(@Body Credentials var1);
 

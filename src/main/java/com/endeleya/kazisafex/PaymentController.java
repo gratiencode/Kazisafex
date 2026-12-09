@@ -1354,6 +1354,7 @@ public class PaymentController
             public void onResponse(Call<List<Abonnement>> call, Response<List<Abonnement>> rspns) {
                 if (rspns.isSuccessful()) {
                     List<Abonnement> abns = (List) rspns.body();
+                    services.subscription.SubscriptionStore.save(abns);
                     block10:
                     for (Abonnement abn : abns) {
                         String typeAb;

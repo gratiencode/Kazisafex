@@ -1,44 +1,39 @@
 /*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
+ * Point d'entrée de l'application desktop.
+ *
+ * L'utilisateur ne saisit plus ses identifiants dans JavaFX : il clique sur
+ * « Commencer », s'authentifie sur la page web Kazisafe (compte Endeleya),
+ * choisit son espace de travail, puis revient dans l'application. La session
+ * (JWT applicatif + profil + abonnement) est ensuite chargée depuis le serveur.
  */
 package com.endeleya.kazisafex;
 
-//
 import com.fasterxml.jackson.databind.ObjectMapper;
 import data.core.KazisafeServiceFactory;
-import data.helpers.Credentials;
+import data.core.TokenStore;
 import data.helpers.LoginWebResult;
 import data.network.Kazisafe;
-import services.utils.UserRoleRegistry;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.Persistence;
 import java.awt.Desktop;
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 import javafx.application.Platform;
-import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
-import javafx.scene.control.CheckBox;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -46,23 +41,24 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.stage.Screen;
-import org.apache.commons.io.IOUtils;
-import retrofit2.Call;
-import retrofit2.Callback;
 import retrofit2.Response;
 import services.PlatformUtil;
+import services.auth.WebSessionMapper;
+import services.subscription.SubscriptionStore;
+import services.utils.UserRoleRegistry;
 import tools.Constants;
 import tools.MainUI;
-import tools.NetLoockup;
 import tools.SyncEngine;
 import tools.SyncLogger;
 import tools.Util;
 
 /**
- *
  * @author eroot
  */
 public class EntryPointController implements Initializable {
+
+    private static final Logger LOG = Logger.getLogger(
+            EntryPointController.class.getName());
 
     @FXML
     ComboBox<String> langs;
@@ -71,504 +67,276 @@ public class EntryPointController implements Initializable {
     ImageView flag_lang;
 
     @FXML
-    Label txt_version, appName;
+    Label txt_version, appName, lbl_status;
 
     @FXML
-    CheckBox showpswd;
+    Button btn_start;
 
     @FXML
-    Pane portParam;
+    Pane portParam, pane_progress;
 
     @FXML
     TextField inputPort;
 
-    // private static Nitrite initDatabase(final String dbname) {
-    // String path = null, fpath = null, secpath;
-    // if (PlatformUtil.isWindows()) {
-    // path = "C:" + File.separator + "Kazisafe" + File.separator + "datastore";
-    // fpath = path + File.separator + dbname + ".db";
-    // } else if (PlatformUtil.isLinux()) {
-    // path = "/home/" + System.getProperty("user.name") + "/Kazisafe/datastore";
-    // fpath = path + File.separator + dbname + ".db";
-    // } else if (PlatformUtil.isMac()) {
-    // path = "/Users" + File.separator + System.getProperty("user.name") +
-    // File.separator + "Kazisafe" + File.separator + "datastore";
-    // fpath = path + File.separator + dbname + ".db";
-    // }
-    // File folder = new File(path);
-    // File file = null;
-    // boolean dir = folder.exists();
-    // if (!dir) {
-    // dir = folder.mkdir();
-    // }
-    // System.out.println("Droit Folder " + dir);
-    // if (dir) {
-    // file = new File(fpath);
-    // // System.out.println("Droit "+file.canWrite());
-    // if (!file.exists()) {
-    // try {
-    // file.createNewFile();
-    // } catch (IOException ex) {
-    // Logger.getLogger(Kazisafex.class.getName()).log(Level.SEVERE, null, ex);
-    // }
-    // }
-    // }
-    // try {
-    //
-    // Nitrite nitrodb = Nitrite.builder()
-    // .filePath(fpath)
-    // .compressed()
-    // .openOrCreate();
-    //
-    // return nitrodb;
-    // } catch (org.dizitart.no2.exceptions.NitriteIOException ex) {
-    // if (ex.getMessage().toUpperCase().contains("NO2.2001: database is already
-    // opened in other process".toUpperCase())) {
-    //
-    // }
-    // System.err.println("Erruer " + ex.getMessage());
-    // return getLogDatabaseInstance();
-    // }
-    //
-    // }
-    //
-    @FXML
-    public void showPortPane(Event e) {
-        portParam.setVisible(true);
-    }
+    private final Preferences pref;
+    private final ExecutorService bootstrapExecutor = Executors.newSingleThreadExecutor(
+            runnable -> {
+                Thread thread = new Thread(runnable, "kazisafe-web-login-bootstrap");
+                thread.setDaemon(true);
+                return thread;
+            });
 
-    @FXML
-    public void createPort(Event e) {
-        try {
-            pref.putInt(
-                "default_mysql_port",
-                Integer.parseInt(inputPort.getText())
-            );
-            MainUI.notify(
-                null,
-                "Succes",
-                "Port configuré avec succès",
-                4,
-                "info"
-            );
-        } catch (Exception ex) {
-            SyncLogger.getInstance().log(ex, "EntryPointController.createPort");
-            MainUI.notify(
-                null,
-                "Erreur",
-                "Mettez les chiffre uniquement!",
-                4,
-                "error"
-            );
-        }
-        portParam.setVisible(false);
-    }
-
-    //
-    //    public static EntityManager initObjectDatabase(final String dbname) {
-    //        String path = null, fpath = null, secpath = null, secfile;
-    //
-    //        InputStream is = EntryPointController.class.getResourceAsStream("/sec/cacerts.jks");
-    //        if (PlatformUtil.isWindows()) {
-    //            path = System.getenv("ProgramData") + File.separator + "Kazisafe" + File.separator + "datastore";
-    //            secpath = System.getenv("ProgramData") + File.separator + "Kazisafe" + File.separator + ".security";
-    //            fpath = path + File.separator + dbname + ".odb";
-    //        } else if (PlatformUtil.isLinux()) {
-    //            path = "/home/" + System.getProperty("user.name") + "/Kazisafe/datastore";
-    //            secpath = "/home/" + System.getProperty("user.name") + File.separator + "Kazisafe" + File.separator
-    //                    + ".security";
-    //            fpath = path + File.separator + dbname + ".odb";
-    //        } else if (PlatformUtil.isMac()) {
-    //
-    //            path = "/Users" + File.separator + System.getProperty("user.name") + File.separator + "Kazisafe"
-    //                    + File.separator + "datastore";
-    //            secpath = "/Users/" + System.getProperty("user.name") + File.separator + "Kazisafe" + File.separator
-    //                    + ".security";
-    //            fpath = path + File.separator + dbname + ".odb";
-    //        }
-    //        secfile = secpath + File.separator + "cacerts.jks";
-    //        File folder = new File(path);
-    //        File secfolder = new File(secpath);
-    //        File file = null;
-    //        boolean dir = folder.exists();
-    //        boolean secdir = secfolder.exists();
-    //        MainUI.cPath(path);
-    //        if (!dir) {
-    //            dir = folder.mkdirs();
-    //            secdir = secfolder.mkdirs();
-    //        }
-    //        System.out.println("Droit Folder " + dir);
-    //
-    //        if (dir) {
-    //            file = new File(fpath);
-    //            // System.out.println("Droit "+file.canWrite());
-    //            if (!file.exists()) {
-    //                try {
-    //                    file.createNewFile();
-    //                } catch (IOException ex) {
-    //                    Logger.getLogger(Kazisafex.class.getName()).log(Level.SEVERE, null, ex);
-    //                }
-    //            }
-    //            File sec = new File(secfile);
-    //            try {
-    //                FileOutputStream fos = new FileOutputStream(sec);
-    //                // byte[] buffer = FileUtils.readAllBytes(is);
-    //                IOUtils.copyLarge(is, fos);
-    //            } catch (FileNotFoundException ex) {
-    //                Logger.getLogger(EntryPointController.class.getName()).log(Level.SEVERE, null, ex);
-    //            } catch (IOException ex) {
-    //                Logger.getLogger(EntryPointController.class.getName()).log(Level.SEVERE, null, ex);
-    //            }
-    //            System.setProperty("derby.system.home", folder.getAbsolutePath());
-    //        }
-    //
-    //        EntityManagerFactory emf = Persistence.createEntityManagerFactory(fpath);
-    //        EntityManager em = emf.createEntityManager();
-    //
-    //        return em;
-    //    }
-
-    @FXML
-    TextField pswd_field;
-
-    @FXML
-    TextField username_field;
-
-    @FXML
-    TextField showpswd_field;
-
-    @FXML
-    TextField identification;
-
-    @FXML
-    Pane pane_progress;
-
-    Kazisafe kazisafe;
-    Preferences pref;
-    LoginWebResult genResult = new LoginWebResult();
-
-    ResourceBundle bundle;
-
+    private ResourceBundle bundle;
+    private boolean working;
     private static EntryPointController instance;
-
-    public static EntryPointController getInstance() {
-        return instance;
-    }
 
     public EntryPointController() {
         pref = Preferences.userNodeForPackage(SyncEngine.class);
         instance = this;
     }
 
-    private void tryAutoLoginWithSavedSession() {
-        boolean keepSession = pref.getBoolean("session", false);
-        //
-        if (!keepSession) {
-            return;
-        }
-
-        String token = data.core.TokenStore.get();
-        String euid = pref.get("eUid", null);
-//        if (
-//            token == null || token.isBlank() || euid == null || euid.isBlank()
-//        ) {
-//            return;
-//        }
-        String region = pref.get("region", "Lubumbashi");
-        String rl = UserRoleRegistry.getRole(pref);
-        String uname = pref.get("uname", "");
-        genResult.setToken(token);
-        genResult.setEntrepriseId(euid);
-        genResult.setRegion(region);
-        genResult.setRole(rl);
-        genResult.setPhone(uname);
-        // Restaure l'identifiant utilisateur persisté au login pour que la photo
-        // de profil se recharge meme apres le rétablissement d'une session maintenue.
-        genResult.setUserId(pref.get("userid", null));
-        Platform.runLater(() -> {
-            Screen scr = Screen.getPrimary();
-            double height = scr.getVisualBounds().getHeight();
-            double width = scr.getVisualBounds().getWidth();
-            if (
-                MainUI.loadMainView(
-                    this.getClass(),
-                    "mainuix.fxml",
-                    height,
-                    width,
-                    genResult
-                )
-            ) {
-                Kazisafex.stagex.close();
-            }
-        });
+    public static EntryPointController getInstance() {
+        return instance;
     }
 
-    private void synchronousLogin(Credentials creds) {
-        pane_progress.setVisible(true);
-        Executors.newSingleThreadExecutor().submit(() -> {
-            try {
-                final boolean[] loginSucceeded = new boolean[] { false };
-                Response<LoginWebResult> reponse = kazisafe
-                    .desktopSignin(creds)
-                    .execute();
-                if (reponse.isSuccessful()) {
-                    LoginWebResult body = reponse.body();
-                    if (body == null) {
-                        MainUI.notify(
-                            null,
-                            bundle.getString("error"),
-                            bundle.getString("networkerror"),
-                            3,
-                            "error"
-                        );
-                    } else {
-                        Object obj = body;
-                        switch (obj) {
-                            case String message -> {
-                                switch (message) {
-                                    case "Utilisateur introuvable" -> MainUI.notify(
-                                        null,
-                                        bundle.getString("error"),
-                                        bundle.getString("login.userincorect"),
-                                        4,
-                                        "error"
-                                    );
-                                    case "Entreprise introuvable" -> MainUI.notify(
-                                        null,
-                                        bundle.getString("error"),
-                                        bundle.getString("login.compnotfound"),
-                                        12,
-                                        "error"
-                                    );
-                                    case "Entreprise suspendue" -> MainUI.notify(
-                                        null,
-                                        bundle.getString("error"),
-                                        bundle.getString("login.suspended"),
-                                        16,
-                                        "Info"
-                                    );
-                                    case "Engagement introuvable" -> MainUI.notify(
-                                        null,
-                                        bundle.getString("error"),
-                                        bundle.getString("login.engageinc"),
-                                        4,
-                                        "error"
-                                    );
-                                    default -> {
-                                    }
-                                }
-                            }
-                            case LoginWebResult lr -> {
-                                if (
-                                    lr == null ||
-                                    lr.getToken() == null ||
-                                    lr.getToken().isBlank()
-                                ) {
-                                    MainUI.notify(
-                                        null,
-                                        bundle.getString("error"),
-                                        bundle.getString("networkerror"),
-                                        3,
-                                        "error"
-                                    );
-                                    break;
-                                }
-                                pref.put("eUid", lr.getEntrepriseId());
-                                pref.put("uname", lr.getPhone());
-                                pref.put("userid", lr.getUserId());
-                                pref.put("region", lr.getRegion());
-                                data.core.TokenStore.saveFromLogin(lr.getToken());
-                                pref.put("ucontract", lr.getUserContract());
-                                UserRoleRegistry.saveRole(pref, lr.getRole());
-                                genResult = lr;
-                                loginSucceeded[0] = true;
-                            }
-                            default -> {
-                            }
-                        }
-                    }
-                } else {
-                    String message = readableLoginError(reponse);
-                    MainUI.notify(
-                        null,
-                        bundle.getString("error"),
-                        message,
-                        15,
-                        "error"
-                    );
-                }
-                Platform.runLater(() -> {
-                    pane_progress.setVisible(false);
-                    if (loginSucceeded[0]) {
-                        Screen scr = Screen.getPrimary();
-                        double height = scr.getVisualBounds().getHeight() * 1;
-                        double width = scr.getVisualBounds().getWidth() * 1;
-                        if (
-                            MainUI.loadMainView(
-                                this.getClass(),
-                                "mainuix.fxml",
-                                height,
-                                width,
-                                genResult
-                            )
-                        ) {
-                            Kazisafex.stagex.close();
-                        }
-                    }
-                });
-            } catch (IOException ex) {
-                SyncLogger.getInstance().log(ex, "EntryPointController.synchronousLogin");
-                Platform.runLater(() -> {
-                    pane_progress.setVisible(false);
-                });
-                pref.putBoolean(
-                    NetLoockup.NETWORK_STATUS,
-                    NetLoockup.NETWORK_STATUS_DEFAULT
-                );
-                System.out.println("DEMOSTRATION-MODE : " + ex.getMessage());
-                boolean sopen = pref.getBoolean("session", true);
-                if (sopen) {
-                    String euid = pref.get("eUid", "__Generic_");
-                    String token = data.core.TokenStore.get();
-                    String rl = UserRoleRegistry.getRole(pref);
-                    String region = pref.get("region", "Lubumbashi");
-                    if (token == null || token.isBlank()) {
-                        MainUI.notify(
-                            null,
-                            bundle.getString("error"),
-                            bundle.getString("networkerror"),
-                            4,
-                            "error"
-                        );
+    @Override
+    public void initialize(URL url, ResourceBundle rb) {
+        bundle = rb;
+        txt_version.setText("Version : " + Constants.APP_VERSION);
+        appName.setText("Kazisafe");
+        langs.setItems(FXCollections.observableArrayList("Français", "English"));
+        selectLanguage(pref.get("lang", "fr"));
+        langs.getSelectionModel().selectedItemProperty().addListener(
+                (ObservableValue<? extends String> observable,
+                        String oldValue,
+                        String newValue) -> {
+                    if (newValue == null) {
                         return;
                     }
-                    genResult.setRegion(region);
-                    genResult.setToken(token);
-                    genResult.setEntrepriseId(euid);
-                    genResult.setRole(rl);
-                    genResult.setUserId(pref.get("userid", null));
-                    Platform.runLater(
-                        new Runnable() {
-                            @Override
-                            public void run() {
-                                Screen scr = Screen.getPrimary();
-                                double height =
-                                    scr.getVisualBounds().getHeight() * 1;
-                                double width =
-                                    scr.getVisualBounds().getWidth() * 1;
-                                if (
-                                    MainUI.loadMainView(
-                                        this.getClass(),
-                                        "mainuix.fxml",
-                                        height,
-                                        width,
-                                        genResult
-                                    )
-                                ) {
-                                    Kazisafex.stagex.close();
-                                }
-                            }
+                    switch (newValue) {
+                        case "Français" -> applyLanguage("fr");
+                        case "English" -> applyLanguage("en");
+                        default -> {
                         }
-                    );
-                } else {
-                    MainUI.notify(
-                        null,
-                        bundle.getString("error"),
-                        "Kazisafe n'a pas pu se connecter à l'internet,\n veuillez verifier l'etat de votre connection internet",
-                        4,
-                        "error"
-                    );
-                }
+                    }
+                });
+        setWorking(false, null);
+        if (!hasSavedSession()) {
+            lbl_status.setText(
+                    "Connectez-vous avec votre compte Endeleya pour démarrer Kazisafe.");
+        }
+    }
+
+    private void selectLanguage(String lang) {
+        switch (lang) {
+            case "en" -> {
+                langs.getSelectionModel().select("English");
+                Util.setImageResourceOn(flag_lang, "en.png");
+            }
+            default -> {
+                langs.getSelectionModel().select("Français");
+                Util.setImageResourceOn(flag_lang, "fr.png");
+            }
+        }
+    }
+
+    private void applyLanguage(String lang) {
+        pref.put("lang", lang);
+        Util.setImageResourceOn(flag_lang, lang + ".png");
+    }
+
+    /** Bouton unique « Commencer ». */
+    @FXML
+    public void startWebLogin(ActionEvent event) {
+        if (working) {
+            return;
+        }
+        boolean online = Util.isInternetAndBaseApiReachable();
+        if (!online && hasSavedSession()) {
+            resumeSavedSession(true);
+            return;
+        }
+        if (!online) {
+            setWorking(false,
+                    "Aucune connexion internet. Connectez-vous une première fois pour activer le mode hors ligne.");
+            return;
+        }
+        setWorking(true, "Ouverture de la page de connexion Endeleya...");
+        WebLoginFlow.open(Kazisafex.stagex, new WebLoginFlow.Callback() {
+            @Override
+            public void onSuccess(WebLoginFlow.Session session) {
+                setWorking(true, "Récupération de votre profil et de votre abonnement...");
+                bootstrapSession(session);
+            }
+
+            @Override
+            public void onCancel() {
+                setWorking(false, "Connexion annulée. Cliquez sur Commencer pour réessayer.");
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                SyncLogger.getInstance().log(error, "EntryPointController.startWebLogin");
+                setWorking(false, "Connexion impossible : "
+                        + (error.getMessage() == null ? error.toString() : error.getMessage()));
             }
         });
     }
 
-    private String readableLoginError(Response<?> response) {
-        String message = null;
-        try {
-            if (response.errorBody() != null) {
-                String raw = response.errorBody().string();
-                message = extractMessageFromErrorBody(raw);
+    private void bootstrapSession(WebLoginFlow.Session session) {
+        bootstrapExecutor.submit(() -> {
+            try {
+                String token = TokenStore.saveFromLogin(session.token());
+                if (token == null || token.isBlank()) {
+                    throw new IllegalStateException("Jeton de session absent");
+                }
+                Kazisafe api = KazisafeServiceFactory.createService(token);
+                LoginWebResult result = fetchProfile(api, token, session.userJson());
+                result.setToken(token);
+                persistSessionPreferences(result);
+                fetchSubscription(api);
+                Platform.runLater(() -> finishLogin(result));
+            } catch (Exception ex) {
+                SyncLogger.getInstance().log(ex, "EntryPointController.bootstrapSession");
+                Platform.runLater(() -> setWorking(false,
+                        "Connexion impossible : "
+                                + (ex.getMessage() == null ? ex.toString() : ex.getMessage())));
             }
-        } catch (IOException ex) {
-            SyncLogger.getInstance().log(ex, "EntryPointController.readableLoginError");
-            Logger.getLogger(EntryPointController.class.getName()).log(
-                Level.WARNING,
-                "Lecture du message d'erreur login impossible",
-                ex
-            );
-        }
-        if (message == null || message.isBlank()) {
-            message = "Erreur interne, HTTP: [" + response.code() + "]";
-        }
-        return normalizeLoginFailureMessage(message);
+        });
     }
 
-    private String extractMessageFromErrorBody(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        if (!trimmed.startsWith("{")) {
-            return trimmed;
-        }
+    private LoginWebResult fetchProfile(Kazisafe api, String token, String webUserJson) {
         try {
-            ObjectMapper mapper = KazisafeServiceFactory.mapper();
-            Map<?, ?> payload = mapper.readValue(trimmed, Map.class);
-            Object message = payload.get("message");
-            if (message == null) {
-                message = payload.get("error_description");
+            Response<LoginWebResult> response = api.getSessionProfile().execute();
+            if (response.isSuccessful() && response.body() != null) {
+                return response.body();
             }
-            if (message == null) {
-                message = payload.get("error");
+            SyncLogger.getInstance().log(
+                    null,
+                    "Profil de session indisponible (HTTP " + response.code()
+                            + "), repli sur le cache web",
+                    null,
+                    null);
+        } catch (Exception ex) {
+            SyncLogger.getInstance().log(ex, "EntryPointController.fetchProfile");
+        }
+        return WebSessionMapper.fromWebCache(token, webUserJson);
+    }
+
+    private void fetchSubscription(Kazisafe api) {
+        try {
+            Response<List<data.Abonnement>> response = api.getAbonnements().execute();
+            if (response.isSuccessful() && response.body() != null) {
+                SubscriptionStore.save(response.body());
             }
-            return message == null ? trimmed : String.valueOf(message);
-        } catch (IOException ex) {
-            SyncLogger.getInstance().log(ex, "EntryPointController.extractMessageFromErrorBody");
-            return trimmed;
+        } catch (Exception ex) {
+            SyncLogger.getInstance().log(ex, "EntryPointController.fetchSubscription");
         }
     }
 
-    private String normalizeLoginFailureMessage(String message) {
-        String lower = message == null ? "" : message.toLowerCase();
-        if (lower.contains("entreprise") && lower.contains("introuvable")) {
-            return "L'entreprise ayant cette identite est introuvable";
+    private void persistSessionPreferences(LoginWebResult result) {
+        if (result.getEntrepriseId() != null) {
+            pref.put("eUid", result.getEntrepriseId());
         }
-        if (
-            lower.contains("affectation") ||
-            lower.contains("enregistré comme employé") ||
-            lower.contains("enregistre comme employe")
-        ) {
-            return "Vous n'avez pas d'affectation liee a cette entreprise, nous avons notifie son manager que vous essayez de vous y connecter";
+        if (result.getUserId() != null) {
+            pref.put("userid", result.getUserId());
         }
-        if (
-            lower.contains("mot de passe") ||
-            lower.contains("credentials") ||
-            lower.contains("credential")
-        ) {
-            return "Utilisateur ou mot de passe incorrect";
+        if (result.getPhone() != null) {
+            pref.put("uname", result.getPhone());
         }
-        return message == null || message.isBlank()
-            ? bundle.getString("networkerror")
-            : message;
+        if (result.getRegion() != null) {
+            pref.put("region", result.getRegion());
+        }
+        if (result.getUserContract() != null) {
+            pref.put("ucontract", result.getUserContract());
+        }
+        if (result.getRole() != null && !result.getRole().isBlank()) {
+            UserRoleRegistry.saveRole(pref, result.getRole());
+        }
+        if (result.getNomentreprise() != null) {
+            pref.put("operator", (result.getNomUtilisateur() == null ? "" : result.getNomUtilisateur())
+                    + " " + (result.getPrenomUtilisateur() == null ? "" : result.getPrenomUtilisateur()));
+        }
+    }
+
+    private void resumeSavedSession(boolean offline) {
+        String token = TokenStore.get();
+        if (token == null || token.isBlank() || WebSessionMapper.isExpired(token, 30)) {
+            setWorking(false, "Session expirée. Connectez-vous avec votre compte Endeleya.");
+            return;
+        }
+        setWorking(true, offline
+                ? "Connexion hors ligne avec la session enregistrée..."
+                : "Restauration de votre session...");
+        bootstrapExecutor.submit(() -> {
+            try {
+                Kazisafe api = KazisafeServiceFactory.createService(token);
+                LoginWebResult result;
+                if (offline) {
+                    result = WebSessionMapper.fromSavedSession(token);
+                } else {
+                    result = fetchProfile(api, token, "{}");
+                    if (result.getEntrepriseId() == null) {
+                        result = WebSessionMapper.fromSavedSession(token);
+                    }
+                }
+                result.setToken(token);
+                persistSessionPreferences(result);
+                fetchSubscription(api);
+                final LoginWebResult session = result;
+                Platform.runLater(() -> finishLogin(session));
+            } catch (Exception ex) {
+                SyncLogger.getInstance().log(ex, "EntryPointController.resumeSavedSession");
+                Platform.runLater(() -> setWorking(false,
+                        "Impossible de restaurer la session. Reconnectez-vous."));
+            }
+        });
+    }
+
+    private void finishLogin(LoginWebResult result) {
+        Screen screen = Screen.getPrimary();
+        double height = screen.getVisualBounds().getHeight();
+        double width = screen.getVisualBounds().getWidth();
+        if (MainUI.loadMainView(getClass(), "mainuix.fxml", height, width, result)) {
+            Kazisafex.stagex.close();
+        } else {
+            setWorking(false, "Impossible d'ouvrir l'interface principale.");
+        }
+    }
+
+    private boolean hasSavedSession() {
+        String token = TokenStore.get();
+        return token != null && !token.isBlank();
+    }
+
+    private void setWorking(boolean busy, String message) {
+        working = busy;
+        if (pane_progress != null) {
+            pane_progress.setVisible(busy);
+        }
+        if (btn_start != null) {
+            btn_start.setDisable(busy);
+        }
+        if (lbl_status != null && message != null) {
+            lbl_status.setText(message);
+        }
     }
 
     @FXML
-    private void handleLoginAction(ActionEvent event) {
-        kazisafe = KazisafeServiceFactory.createService(null);
-        if (
-            pswd_field.getText().isEmpty() ||
-            username_field.getText().isEmpty() ||
-            identification.getText().isEmpty()
-        ) {
-            return;
+    public void showPortPane(Event event) {
+        portParam.setVisible(true);
+    }
+
+    @FXML
+    public void createPort(Event event) {
+        try {
+            pref.putInt("default_mysql_port", Integer.parseInt(inputPort.getText()));
+            MainUI.notify(null, "Succès", "Port configuré avec succès", 4, "info");
+        } catch (Exception ex) {
+            SyncLogger.getInstance().log(ex, "EntryPointController.createPort");
+            MainUI.notify(null, "Erreur", "Mettez les chiffres uniquement !", 4, "error");
         }
-        Credentials cred = new Credentials(
-            username_field.getText(),
-            pswd_field.getText(),
-            identification.getText()
-        );
-        synchronousLogin(cred);
+        portParam.setVisible(false);
     }
 
     @FXML
@@ -578,205 +346,52 @@ public class EntryPointController implements Initializable {
 
     @FXML
     private void onHoverHome(MouseEvent event) {
-        ImageView img = (ImageView) event.getSource();
-        MainUI.setShadowEffect(img);
+        if (event.getSource() instanceof ImageView image) {
+            MainUI.setShadowEffect(image);
+        }
     }
 
     @FXML
     private void onOutHome(MouseEvent event) {
-        ImageView img = (ImageView) event.getSource();
-        MainUI.removeShaddowEffect(img);
-    }
-
-    @Override
-    public void initialize(URL url, ResourceBundle rb) {
-        bundle = rb;
-        txt_version.setText("Version : " + Constants.APP_VERSION);
-        int proc = Runtime.getRuntime().availableProcessors();
-        System.err.println("How many processors = " + proc);
-        // "Swahili", "Lingala", , "Hindi", "Kinyarwanda", "Arabe"
-        langs.setItems(
-            FXCollections.observableArrayList("Français", "English")
-        );
-        String langz = pref.get("lang", "fr");
-        appName.setText("Kazisafe");
-
-        // double x = 10.01;
-        // double y = 20.30;
-        // String o="-";
-        // String xy=FMT."Description Width Area \n %-12s\{langz} %7f\{x} %7f\{y} \n
-        // \{o.repeat(21)}";
-        //
-        // String result = FMT."0x%04x\{x} + 0x%04x\{y} = 0x%04x\{x + y}";
-        // System.out.println("Result \n "+xy);
-        switch (langz) {
-            case "fr" -> {
-                langs.getSelectionModel().select("Français");
-                Util.setImageResourceOn(flag_lang, "fr.png");
-            }
-            case "sw" -> {
-                langs.getSelectionModel().select("Swahili");
-                Util.setImageResourceOn(flag_lang, "sw.png");
-            }
-            case "ln" -> {
-                langs.getSelectionModel().select("Lingala");
-                Util.setImageResourceOn(flag_lang, "ln.png");
-            }
-            case "en" -> {
-                langs.getSelectionModel().select("English");
-                Util.setImageResourceOn(flag_lang, "en.png");
-            }
-            case "hi" -> {
-                langs.getSelectionModel().select("Hindi");
-                Util.setImageResourceOn(flag_lang, "hi.png");
-            }
-            case "rw" -> {
-                langs.getSelectionModel().select("Kinyarwanda");
-                Util.setImageResourceOn(flag_lang, "rw.png");
-            }
-            case "ar" -> {
-                langs.getSelectionModel().select("Arabe");
-                Util.setImageResourceOn(flag_lang, "ar.png");
-            }
+        if (event.getSource() instanceof ImageView image) {
+            MainUI.removeShaddowEffect(image);
         }
-        langs
-            .getSelectionModel()
-            .selectedItemProperty()
-            .addListener(
-                (
-                    ObservableValue<? extends String> observable,
-                    String oldValue,
-                    String newValue
-                ) -> {
-                    switch (newValue) {
-                        case "Français" -> {
-                            pref.put("lang", "fr");
-                            Util.setImageResourceOn(flag_lang, "fr.png");
-                        }
-                        case "Swahili" -> {
-                            pref.put("lang", "sw");
-                            Util.setImageResourceOn(flag_lang, "sw.png");
-                        }
-                        case "Lingala" -> {
-                            pref.put("lang", "ln");
-                            Util.setImageResourceOn(flag_lang, "ln.png");
-                        }
-                        case "English" -> {
-                            pref.put("lang", "en");
-                            Util.setImageResourceOn(flag_lang, "en.png");
-                        }
-                        case "Hindi" -> {
-                            pref.put("lang", "hi");
-                            Util.setImageResourceOn(flag_lang, "hi.png");
-                        }
-                        case "Kinyarwanda" -> {
-                            pref.put("lang", "rw");
-                            Util.setImageResourceOn(flag_lang, "rw.png");
-                        }
-                        case "Arabe" -> {
-                            pref.put("lang", "ar");
-                            Util.setImageResourceOn(flag_lang, "ar.png");
-                        }
-                    }
-                }
-            );
-        pswd_field
-            .textProperty()
-            .addListener(
-                (
-                    ObservableValue<? extends String> observable,
-                    String oldValue,
-                    String newValue
-                ) -> {
-                    if (newValue != null) {
-                        if (!showpswd_field.isFocused()) {
-                            showpswd_field.setText(newValue);
-                        }
-                    }
-                }
-            );
-        showpswd_field
-            .textProperty()
-            .addListener(
-                (
-                    ObservableValue<? extends String> observable,
-                    String oldValue,
-                    String newValue
-                ) -> {
-                    if (newValue != null) {
-                        if (!pswd_field.isFocused()) {
-                            pswd_field.setText(newValue);
-                        }
-                    }
-                }
-            );
-        showpswd.selectedProperty().addListener(
-            new ChangeListener<Boolean>() {
-                @Override
-                public void changed(
-                    ObservableValue<? extends Boolean> observable,
-                    Boolean oldValue,
-                    Boolean newValue
-                ) {
-                    if (newValue) {
-                        pswd_field.setVisible(false);
-                        showpswd_field.setVisible(true);
-                    } else {
-                        pswd_field.setVisible(true);
-                        showpswd_field.setVisible(false);
-                    }
-                }
-            }
-        );
-        tryAutoLoginWithSavedSession();
     }
 
     @FXML
-    public void gotoEndeleya(Event evt) {
-        new Thread(() -> {
-            try {
-                Desktop.getDesktop().browse(
-                    URI.create("https://www.endeleya.com")
-                );
-            } catch (IOException e) {
-                SyncLogger.getInstance().log(e, "EntryPointController.gotoEndeleya");
-            }
-        }).start();
+    public void gotoEndeleya(Event event) {
+        openBrowser("https://www.endeleya.com");
     }
 
     @FXML
-    public void createNewAccount(Event e) {
-        Executors.newSingleThreadExecutor().execute(() -> {
+    public void createNewAccount(Event event) {
+        openBrowser("https://cloud.kazisafe.com/signup");
+    }
+
+    @FXML
+    public void recoverPassword(Event event) {
+        openBrowser("https://cloud.kazisafe.com/recover-password");
+    }
+
+    private void openBrowser(String url) {
+        Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "kazisafe-browser");
+            thread.setDaemon(true);
+            return thread;
+        }).execute(() -> {
             try {
-                Desktop.getDesktop().browse(
-                    URI.create("https://cloud.kazisafe.com/signup")
-                );
+                if (Desktop.isDesktopSupported()) {
+                    Desktop.getDesktop().browse(URI.create(url));
+                } else {
+                    String os = System.getProperty("os.name", "").toLowerCase();
+                    Runtime.getRuntime().exec(
+                            os.contains("win") ? new String[] { "rundll32", "url.dll,FileProtocolHandler", url }
+                                    : os.contains("mac") ? new String[] { "open", url }
+                                            : new String[] { "xdg-open", url });
+                }
             } catch (IOException ex) {
-                SyncLogger.getInstance().log(ex, "EntryPointController.createNewAccount");
-                Logger.getLogger(EntryPointController.class.getName()).log(
-                    Level.SEVERE,
-                    null,
-                    ex
-                );
-            }
-        });
-    }
-
-    @FXML
-    public void recoverPassword(Event e) {
-        Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                // https://app.kazisafe.com/reset-password
-                Desktop.getDesktop().browse(
-                    new URI("https://cloud.kazisafe.com/recover-password")
-                );
-            } catch (URISyntaxException | IOException ex) {
-                SyncLogger.getInstance().log(ex, "EntryPointController.recoverPassword");
-                Logger.getLogger(EntryPointController.class.getName()).log(
-                    Level.SEVERE,
-                    null,
-                    ex
-                );
+                SyncLogger.getInstance().log(ex, "EntryPointController.openBrowser");
+                Logger.getLogger(EntryPointController.class.getName()).log(Level.SEVERE, null, ex);
             }
         });
     }

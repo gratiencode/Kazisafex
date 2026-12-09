@@ -47,11 +47,6 @@ public class KazisafeServiceFactory {
             //            "https://192.168.88.245:8010/v1/";
             //            "https://localhost:8181/v1/";
             "https://cloud.kazisafe.com/v1/";
-    public static final String WEBSOCKET
-            = //            "wss:////192.168.88.245:8010";
-            //            "wss://localhost:8181";
-            //    "ws://192.168.43.184:8080";
-            "wss://cloud.kazisafe.com";
     private static Retrofit retrofitRefresh = null;
     private static Retrofit retrofit = null;
     private static final Preferences PREFS = Preferences.userNodeForPackage(SyncEngine.class);

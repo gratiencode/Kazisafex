@@ -1055,7 +1055,7 @@ public class MainUI {
             Scene scene = new Scene(root);
             scene.setFill(Color.TRANSPARENT);
             // Garde-fou anti-explosion : au plus MAX_VISIBLE_TOASTS toasts à
-            // l'écran. En cas de rafale (ex. burst SSE/WebSocket), on ferme les
+            // l'écran. En cas de rafale (ex. burst SSE), on ferme les
             // plus anciens pour ne jamais inonder l'écran.
             int visible = 0;
             for (PopupWindow s : activeToasts) {

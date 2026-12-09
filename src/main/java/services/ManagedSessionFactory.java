@@ -102,6 +102,13 @@ public class ManagedSessionFactory {
             properties.put(EntityManagerProperties.JDBC_URL, dbUrl);
             properties.put(EntityManagerProperties.JDBC_USER, dbUser);
             properties.put(EntityManagerProperties.JDBC_PASSWORD, dbPassword);
+            // Regroupe les INSERT/UPDATE de la matérialisation downsync et des
+            // écritures métier en lots, sans changer les frontières de
+            // transaction (commit / rollback restent explicites).
+            properties.put("hibernate.jdbc.batch_size", "50");
+            properties.put("hibernate.order_inserts", "true");
+            properties.put("hibernate.order_updates", "true");
+            properties.put("hibernate.jdbc.fetch_size", "100");
 
             // Prefer HikariCP when available; otherwise fallback safely to Hibernate internal pool
             if (
@@ -187,6 +194,11 @@ public class ManagedSessionFactory {
             );
             properties.put("hibernate.connection.url", dbUrl);
             properties.put("hibernate.hbm2ddl.auto", "update");
+            // SQLite : même stratégie de lots que MySQL. Les écritures restent
+            // sérialisées par WriteQueueManager (une transaction par tâche).
+            properties.put("hibernate.jdbc.batch_size", "50");
+            properties.put("hibernate.order_inserts", "true");
+            properties.put("hibernate.order_updates", "true");
             properties.put(
                 "hibernate.session_factory.statement_inspector",
                 "services.dialect.SqliteStatementInspector"

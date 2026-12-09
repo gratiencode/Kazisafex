@@ -143,7 +143,7 @@ public class Util {
     }
 
     public static void sendText(String text) {
-        // Historique : envoi WebSocket supprimé. Le canal applicatif est SSE/outbox.
+        // Le canal applicatif temps reel est SSE/outbox.
     }
 
     public static String toPlain(double number) {
@@ -161,11 +161,11 @@ public class Util {
     }
 
     public static void syncImage(ImageProduit img) {
-        // Historique : envoi WebSocket supprimé.
+        // Le canal applicatif temps reel est SSE.
     }
 
     public static void syncList(List objs) {
-        // Historique : envoi WebSocket supprimé.
+        // Le canal applicatif temps reel est SSE.
     }
 
     public static void async(BaseModel bm, String action, Tables t) {

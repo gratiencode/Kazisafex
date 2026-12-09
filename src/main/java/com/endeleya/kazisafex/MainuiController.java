@@ -2121,7 +2121,13 @@ public class MainuiController implements Initializable {
                 ) {
                     if (rspns.isSuccessful()) {
                         List<Abonnement> abns = rspns.body();
+                        if (abns == null) {
+                            return;
+                        }
                         System.out.println("Souscrizise-->> " + abns.size());
+                        // Copie chiffrée de l'abonnement : source de vérité
+                        // locale pour le contrôle d'expiration (go()).
+                        services.subscription.SubscriptionStore.save(abns);
                         for (Abonnement abn : abns) {
                             String etat = abn.getEtat();
                             String typeAb = abn.getTypeAbonnement();
@@ -2212,9 +2218,6 @@ public class MainuiController implements Initializable {
             // egalement coupe cote serveur).
             connectSse();
         });
-        // URL = KazisafeServiceFactory.WEBSOCKET + "/wssync/ez/" +
-        // loginResult.getEntrepriseId() ;
-        // sep = new SyncEndpoint(URL,token);
         pref.putInt("exit", 0);
         pref.putLong("entretime", loginResult.getCreationTimestamp());
         // if (services.ManagedSessionFactory.isEmbedded()) {
@@ -2254,6 +2257,9 @@ public class MainuiController implements Initializable {
                         }
                     );
                     SyncEngine.getInstance().setup(token);
+                    // Rattrapage immédiat en asynchrone (upsync puis downsync)
+                    // après l'ouverture de session, sans bloquer l'UI.
+                    SyncEngine.getInstance().syncInBackground();
                 });
             });
         });
@@ -2326,7 +2332,8 @@ public class MainuiController implements Initializable {
                 }
             );
         sseSync();
-        sync(kazisafe);
+        // Le cycle de synchronisation est piloté par BackgroundSyncService
+        // (30 s + requestCycle immédiat) : plus de second scheduler à 8 min.
     }
 
     private void subscribe() {
@@ -2379,50 +2386,36 @@ public class MainuiController implements Initializable {
         if (entrepiseId != null) {
             subscribe();
         }
-        double max = pref.getDouble("sub", 0);
-        String type = pref.get("type-sub", "Gold");
-        if (type.equalsIgnoreCase("Gold")) {
-            if (max > 0) {
-                return true;
-            } else {
-                MainUI.notify(
-                    null,
-                    "Attention",
-                    "Vous n'avez plus de crédit Kazisafe (record) dans votre compte, veuillez recharger votre compte",
-                    5,
-                    "warning"
-                );
-                return false;
-            }
-        } else {
-            long d2 = System.currentTimeMillis();
-            long jrs = BigDecimal.valueOf(max).setScale(9).longValue();
-            long remaind = jrs - d2;
-            long week = tools.Constants.MILLSECONDS_JOURN * 7;
-            System.err.println("Remained " + remaind + " week " + week);
-
-            if (remaind <= 0) {
-                MainUI.notify(
-                    null,
-                    "Attention",
-                    "Vous n'avez plus de crédit Kazisafe (record) dans votre compte, veuillez récharger votre compte",
-                    5,
-                    "warning"
-                );
-                return false;
-            }
-            if (Math.abs(remaind) <= week) {
-                MainUI.notify(
-                    null,
-                    "Attention",
-                    "Votre crédit Kazisafe expire bientôt, pensez à le renouveller",
-                    5,
-                    "warning"
-                );
-                return true;
-            }
+        services.subscription.SubscriptionStore.State state =
+            services.subscription.SubscriptionStore.get();
+        if (state == null) {
+            // Aucun abonnement connu localement (premiere session hors ligne) :
+            // on ne bloque pas arbitrairement, le serveur reste l'autorite (402).
             return true;
         }
+        if (state.isExpired()) {
+            MainUI.notify(
+                null,
+                "Attention",
+                "Vous n'avez plus de crédit Kazisafe (record) dans votre compte, veuillez recharger votre compte",
+                5,
+                "warning"
+            );
+            return false;
+        }
+        long remaind = state.remainingMillis();
+        long week = tools.Constants.MILLSECONDS_JOURN * 7;
+        System.err.println("Remained " + remaind + " week " + week);
+        if (remaind != Long.MAX_VALUE && remaind <= week) {
+            MainUI.notify(
+                null,
+                "Attention",
+                "Votre crédit Kazisafe expire bientôt, pensez à le renouveller",
+                5,
+                "warning"
+            );
+        }
+        return true;
     }
 
     @FXML
@@ -2858,7 +2851,7 @@ public class MainuiController implements Initializable {
                     ## Synchronisation HTTP
                     - Les donnees sont synchronisees avec le cloud via Retrofit2
                     - Chaque entite a une API REST correspondante
-                    - Les WebSockets permettent la synchronisation en temps reel
+                    - La synchronisation temps reel passe uniquement par le flux SSE authentifie
                     - L'application peut fonctionner hors-ligne
 
                     ## Particularites

@@ -193,6 +193,7 @@ public class EntrepriseController implements Initializable {
             public void onResponse(Call<List<Abonnement>> call, Response<List<Abonnement>> rspns) {
                 if (rspns.isSuccessful()) {
                     List<Abonnement> abns = rspns.body();
+                    services.subscription.SubscriptionStore.save(abns);
                     for (Abonnement abn : abns) {
                         String etat = abn.getEtat();
                         String typeAb = abn.getTypeAbonnement();

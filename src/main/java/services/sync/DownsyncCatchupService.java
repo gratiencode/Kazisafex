@@ -12,6 +12,10 @@ import tools.SyncLogger;
 
 public class DownsyncCatchupService {
 
+    /** Empêche deux rattrapages concurrents (login, cycle de fond, resync). */
+    private static final java.util.concurrent.atomic.AtomicBoolean RUNNING =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+
     private static final String LAST_MUTATION_TS_KEY = "lastAppliedMutationTs";
 
     /**
@@ -64,7 +68,45 @@ public class DownsyncCatchupService {
         runCatchUp(api, "0", statusUpdater, true);
     }
 
+    /**
+     * Rattrapage incrémental avec verrou mono-processus : si un cycle de fond
+     * est déjà en cours, l'appel est ignoré au lieu de doubler la charge.
+     */
     private static void runCatchUp(
+        Kazisafe api,
+        String since,
+        Consumer<String> statusUpdater,
+        boolean materialize
+    ) {
+        if (!RUNNING.compareAndSet(false, true)) {
+            System.out.println(
+                "[SYNC-CATCHUP] Rattrapage déjà en cours : appel ignoré.");
+            return;
+        }
+        try {
+            runCatchUpInternal(api, since, statusUpdater, materialize);
+        } finally {
+            RUNNING.set(false);
+        }
+    }
+
+    /**
+     * Lance le rattrapage sur un thread dédié, en priorité basse, pour ne
+     * jamais bloquer l'UI ni le thread JavaFX.
+     */
+    public static void catchUpAsync(
+        Kazisafe api,
+        Consumer<String> statusUpdater
+    ) {
+        Thread worker = new Thread(() -> {
+            Thread.currentThread().setPriority(Thread.MIN_PRIORITY);
+            catchUp(api);
+        }, "kazisafe-downsync-catchup");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private static void runCatchUpInternal(
         Kazisafe api,
         String since,
         Consumer<String> statusUpdater,
@@ -176,6 +218,15 @@ public class DownsyncCatchupService {
                     if (p != null) {
                         lastPriority = p;
                     }
+                }
+
+                // Pression minimale : laisse respirer la base et le thread UI
+                // entre deux pages (2000 mutations par page en général).
+                try {
+                    Thread.sleep(15L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
                 }
 
                 // Dernière page : le serveur a tout renvoyé.
