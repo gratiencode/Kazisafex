@@ -239,14 +239,14 @@ public interface Kazisafe {
     @DELETE("v1/finance/immobilisations/{uid}")
     Call<Void> deleteImmobilisation(@Path("uid") String uid);
 
-    @PATCH("immobilisations/sync")
+    @PATCH("v1/finance/immobilisations/sync")
     Call<WebResult> syncImmobilisations(
         @Body List<Immobilisation> immobilisations
     );
 
-    @GET("immobilisations/downsync")
+    @GET("v1/finance/immobilisations/sync/missed/{since}")
     Call<List<Immobilisation>> syncMissedImmobilisations(
-        @Query("lt") String since
+        @Path("since") String since
     );
 
     @PATCH("presence/sync")

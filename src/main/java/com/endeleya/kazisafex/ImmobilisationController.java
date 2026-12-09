@@ -1,5 +1,6 @@
 package com.endeleya.kazisafex;
 
+import data.BaseModel;
 import data.Entreprise;
 import data.Immobilisation;
 import data.PermitTo;
@@ -40,6 +41,8 @@ import javafx.scene.input.MouseEvent;
 import tools.DataCache;
 import tools.DataId;
 import tools.MainUI;
+import tools.NotificationHandler;
+import tools.OnDataSyncListener;
 import tools.SyncEngine;
 import tools.SyncLogger;
 import tools.Util;
@@ -55,6 +58,7 @@ public class ImmobilisationController implements Initializable {
     }
 
     private static ImmobilisationController instance;
+    private final OnDataSyncListener immobilisationSyncListener = this::onImmobilisationSync;
 
     @FXML
     private TableView<Immobilisation> tb_immobilisation;
@@ -115,7 +119,28 @@ public class ImmobilisationController implements Initializable {
         MainUI.setPattern(dpk_date_acq_immo);
         dpk_date_acq_immo.setValue(LocalDate.now());
         applyPermissions();
+        NotificationHandler.registerOnDataSyncListener(immobilisationSyncListener);
         refresh();
+    }
+
+    /** Mise a jour temps reel (SSE) de la liste des immobilisations. */
+    private void onImmobilisationSync(BaseModel model) {
+        if (!(model instanceof Immobilisation immobilisation)) {
+            return;
+        }
+        Platform.runLater(() -> {
+            int index = immobilisations.indexOf(immobilisation);
+            if (immobilisation.getDeletedAt() != null) {
+                if (index != -1) {
+                    immobilisations.remove(index);
+                }
+            } else if (index == -1) {
+                immobilisations.add(immobilisation);
+            } else {
+                immobilisations.set(index, immobilisation);
+            }
+            tb_immobilisation.refresh();
+        });
     }
 
     private void loadData() {

@@ -13,6 +13,7 @@ import data.dto.MesureUpsertDto;
 import data.dto.ProduitUpsertDto;
 import data.helpers.Role;
 import data.network.Kazisafe;
+import data.network.dto.SyncOutboxDto;
 import delegates.*;
 import tools.sync.SyncMappers;
 import retrofit2.Response;
@@ -27,6 +28,7 @@ import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 import java.util.concurrent.CopyOnWriteArrayList;
 import services.ManagedSessionFactory;
+import services.SyncOutboxService;
 import services.utils.PermissionRegistry;
 import services.utils.UserRoleRegistry;
 import tools.MemoryGuard;
@@ -958,7 +960,77 @@ public class NotificationHandler implements EventHandler {
                                     }
                                     notifySynced(result);
                                 }
+                                case Tables.IMMOBILISATION -> {
+                                    Immobilisation immobilisation =
+                                        (Immobilisation) finalObj;
+                                    boolean isSynced =
+                                        ImmobilisationDelegate.isExists(
+                                            immobilisation.getUid()
+                                        );
+                                    Immobilisation result;
+                                    if (
+                                        immobilisation.getDeletedAt() != null
+                                    ) {
+                                        if (isSynced) {
+                                            ImmobilisationDelegate.deleteImmobilisation(
+                                                immobilisation
+                                            );
+                                        }
+                                        result = immobilisation;
+                                    } else if (!isSynced) {
+                                        result =
+                                            ImmobilisationDelegate.saveImmobilisation(
+                                                immobilisation
+                                            );
+                                    } else {
+                                        result =
+                                            ImmobilisationDelegate.updateImmobilisation(
+                                                immobilisation
+                                            );
+                                    }
+                                    notifySynced(result);
+                                }
                                 default -> {
+                                    // Type sans traitement direct : on enregistre
+                                    // la mutation en downsync et la materialisation
+                                    // generique (SyncOutboxService) l'appliquera au
+                                    // prochain cycle, avec la regle de fraicheur.
+                                    if (
+                                        entityUid != null &&
+                                        !entityUid.isBlank()
+                                    ) {
+                                        try {
+                                            SyncOutboxDto dto =
+                                                new SyncOutboxDto();
+                                            dto.entityId = entityUid;
+                                            dto.entityType = t.name();
+                                            dto.payload = json;
+                                            dto.mutationType = isDelete
+                                                ? "DELETE"
+                                                : "UPDATE";
+                                            dto.mutationTs =
+                                                System.currentTimeMillis();
+                                            dto.priority = 0;
+                                            SyncOutboxService.createDownsyncRecord(
+                                                dto
+                                            );
+                                            SyncLogger.getInstance().log(
+                                                null,
+                                                "SSE " +
+                                                t +
+                                                " " +
+                                                entityUid +
+                                                " : materialisation differee via outbox downsync",
+                                                region,
+                                                id
+                                            );
+                                        } catch (Exception ex) {
+                                            SyncLogger.getInstance().log(
+                                                ex,
+                                                "NotificationHandler.genericDownsync"
+                                            );
+                                        }
+                                    }
                                 }
                             }
                         }));
