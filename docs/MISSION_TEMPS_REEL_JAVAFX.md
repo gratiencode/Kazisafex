@@ -73,6 +73,29 @@ de session (`/v1/auth/session/profile`).
   `OnWebsocketCloseListener`, de la constante `WEBSOCKET` et des commentaires
   résiduels. Le SSE est l'unique canal temps réel.
 
+### 2.9 Couverture exhaustive des entités JPA (audit)
+- **43 types mappés** dans `EntityTypeMapper`, tous présents dans les priorités
+  du consumer et résolus vers une table.
+- **9 entités métier historiques ajoutées** : `IMMOBILISATION`, `FACTURE`,
+  `ARETIRER`, `SATISFAIRE`, `CLIENTORGANISATION`, `CLIENTAPPARTENIR`,
+  `PERIODE`, `RETOURMAGASIN`, `COMMANDELIST`.
+- **Immobilisation** : les endpoints `PATCH/DELETE /v1/finance/immobilisations/{uid}`
+  manquaient ; ajoutés avec type `IMMOBILISATION` et diffusion SSE. Les chemins
+  Retrofit du client (`sync`, `missed`) ont été alignés sur `/v1/finance/...`.
+- **Client** : `Tables` + `SyncOutboxService.getEntityClass` couvrent tous les
+  types métier ; `NotificationHandler` traite `IMMOBILISATION` en direct
+  (rafraîchissement de la table) et enregistre tout autre type non traité en
+  downsync générique (`createDownsyncRecord`), matérialisé au cycle suivant avec
+  la règle de fraîcheur.
+- **Exclusions explicites** (verrouillées par `SyncEntityCoverageTest`) :
+  agrégats dérivés, système/authentification/audit (`Sessions`, `Access`,
+  `TierApp`, `TokenCounter`, `DynamicLink`, `SubscriptionHistory`,
+  `SyncOutbox`), référentiels globaux (`PricingPlan`, `Parametre`),
+  administration IA (`AiAgent`, `AiAgentChannelBinding`), `Abonnement`
+  (live-only), `Expedition`/`Vastock` (legacy sans endpoint).
+- **Tests de couverture** : `SyncEntityCoverageTest` (3 tests backend) et
+  `SyncTableCoverageTest` (3 tests client).
+
 ### 2.8 Inventaire et compter (vérification dédiée)
 - Chaîne complète : endpoints → `sync_outbox` → relais SSE → client.
 - `Inventaire` : type `INVENTORY` (mapper, consumer, `SseResponse.parseInventaire`,
@@ -133,12 +156,13 @@ Implémenté dans `AuthenticatorsResource` et protégé par `@Secured` (tous les
 rôles métier). Le JWT reste celui obtenu par le web via
 `POST /v1/auth/keycloak/exchange`.
 
-Déploiement serveur : image `gratosx/kazisafe-q:1.25.60-q`
-(digest `sha256:889429f6…4d7043cb`), conteneur recréé, santé `200`.
+Déploiement serveur : image `gratosx/kazisafe-q:1.25.61-q`
+(digest `sha256:016d330c…32f05ec`), conteneur recréé, santé `200`.
 Vérifications : `GET /v1/auth/session/profile` sans jeton → `403`,
 avec un jeton invalide → `401` (route bien enregistrée), 0 erreur applicative.
-Cette image contient aussi les correctifs de type `INVENTORY` / `COMPTER` /
-`USER_PREFERENCES` et l'enrichissement `describeTenant`.
+Cette image contient les correctifs de type `INVENTORY` / `COMPTER` /
+`USER_PREFERENCES`, l'enrichissement `describeTenant`, les entités métier
+historiques et les endpoints d'immobilisation.
 
 ## 4. Tests
 
@@ -146,14 +170,25 @@ Cette image contient aussi les correctifs de type `INVENTORY` / `COMPTER` /
   d'expiration, Gold à opérations épuisées.
 - `WebSessionMapperTest` : mapping cache web + claims JWT, détection de JWT
   expiré.
-- Suite complète : `mvn -Dtests.skip=false test` → **257 tests, 0 échec,
-  0 erreur** (46 suites).
+- Suite client complète : `mvn -Dtests.skip=false test` → **260 tests,
+  0 échec, 0 erreur**.
+- Suite backend : **167 tests, 1 échec préexistant** sans lien
+  (`StockAgregateContractTest`, chantier POS non commité).
+- `SyncEntityCoverageTest` (backend, 3 tests) : toute entité `BaseModel` est
+  mappée ou explicitement exclue ; types résolvables ; gardes `setType`.
+- `SyncTableCoverageTest` (client, 3 tests) : types métier dans `Tables`, mappés
+  pour la matérialisation, fallback SSE générique.
+- **Test d'intégration SSE/outbox par type** (production `1.25.61-q`) : 43
+  lignes outbox de test (tenant fictif, statut `APPLIED`, payload minimal) ont
+  été insérées pour les 43 types mappés (hors 5 types système exclus). Résultat :
+  **43/43 types ont produit un événement SSE**, **0 erreur de désérialisation** ;
+  lignes de test supprimées après vérification.
 - Validation FXML : XML bien formé, tous les `fx:id` et handlers
   (`startWebLogin`, etc.) présents dans le contrôleur.
 - Lancement de fumée du jar final (22 s, rendu logiciel) : démarrage JavaFX,
   chargement de l'écran de login, aucune `LoadException` ni NPE.
-- Parcours WebView Keycloak complet : à valider manuellement avec un compte
-  Endeleya réel (le poste de build n'expose pas de navigateur automatisable).
+- Application lancée sur le poste de l'utilisateur pour le test manuel du
+  parcours WebView Keycloak complet.
 
 ## 5. Limites et points d'attention
 
