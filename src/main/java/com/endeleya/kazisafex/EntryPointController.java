@@ -73,6 +73,9 @@ public class EntryPointController implements Initializable {
     Button btn_start;
 
     @FXML
+    javafx.scene.control.Hyperlink btn_direct;
+
+    @FXML
     Pane portParam, pane_progress;
 
     @FXML
@@ -146,6 +149,38 @@ public class EntryPointController implements Initializable {
     }
 
     /** Bouton unique « Commencer ». */
+    @FXML
+    public void startNativeLogin(ActionEvent event) {
+        if (working) {
+            return;
+        }
+        NativeLoginDialog.open(Kazisafex.stagex, new NativeLoginDialog.Callback() {
+            @Override
+            public void onSuccess(LoginWebResult result) {
+                TokenStore.saveFromLogin(result.getToken());
+                setWorking(true, "Chargement de votre profil et de votre abonnement...");
+                bootstrapExecutor.submit(() -> {
+                    try {
+                        Kazisafe api = KazisafeServiceFactory.createService(result.getToken());
+                        persistSessionPreferences(result);
+                        fetchSubscription(api);
+                        Platform.runLater(() -> finishLogin(result));
+                    } catch (Exception ex) {
+                        SyncLogger.getInstance().log(ex, "EntryPointController.startNativeLogin");
+                        Platform.runLater(() -> setWorking(false,
+                                "Connexion impossible : "
+                                        + (ex.getMessage() == null ? ex.toString() : ex.getMessage())));
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                setWorking(false, message);
+            }
+        });
+    }
+
     @FXML
     public void startWebLogin(ActionEvent event) {
         if (working) {

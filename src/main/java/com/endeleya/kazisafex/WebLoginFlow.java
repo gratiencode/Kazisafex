@@ -36,7 +36,7 @@ public final class WebLoginFlow {
 
     /** URL de connexion web (surchargeable pour les tests / préproduction). */
     public static final String DEFAULT_LOGIN_URL = System.getProperty(
-            "kazisafe.web.login.url", "https://cloud.kazisafe.com/login");
+            "kazisafe.web.login.url", "https://cloud.kazisafe.com");
 
     private static final long POLL_MILLIS = 700;
     private static final Duration SUCCESS_DISPLAY = Duration.seconds(1.6);
@@ -100,6 +100,11 @@ public final class WebLoginFlow {
                 poll.stop();
             }
         }));
+
+        engine.locationProperty().addListener((obs, oldUrl, newUrl) -> {
+            System.out.println("[WEB-LOGIN] URL = " + newUrl);
+            SyncLogger.getInstance().log(null, "WebLogin URL: " + newUrl, null, null);
+        });
 
         engine.getLoadWorker().stateProperty().addListener((obs, oldState, newState) -> {
             if (newState == Worker.State.FAILED) {
