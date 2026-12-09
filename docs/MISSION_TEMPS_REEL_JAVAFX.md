@@ -144,6 +144,17 @@ de session (`/v1/auth/session/profile`).
     réseau passagère, la session locale est conservée.
 - Aucune déconnexion automatique à l'expiration du JWT en mode hors ligne.
 
+### 2.10 Connexion directe de secours (Keycloak)
+- La WebView ouvre désormais exactement `https://cloud.kazisafe.com` (racine) et
+  journalise chaque URL (`WebLogin URL: …`).
+- Un lien **« Connexion directe (dépannage) »** permet, sans WebView, de faire
+  le login Keycloak (`client kazisafe-web`), choisir le tenant, appeler
+  `/exchange`, charger `/session/profile`, puis ouvrir l'application.
+- Testé avec le compte `ben` / `1234` : tenant `BIGSHOP` (identification
+  `02-06-0028`), logo de 92 Ko, profil complet renvoyé.
+- La page web `/login` ne contient plus le lien « Mot de passe oublié ? »
+  (frontend reconstruit et déployé en production).
+
 ## 3. Contrat serveur ajouté
 
 ```
@@ -156,8 +167,8 @@ Implémenté dans `AuthenticatorsResource` et protégé par `@Secured` (tous les
 rôles métier). Le JWT reste celui obtenu par le web via
 `POST /v1/auth/keycloak/exchange`.
 
-Déploiement serveur : image `gratosx/kazisafe-q:1.25.61-q`
-(digest `sha256:016d330c…32f05ec`), conteneur recréé, santé `200`.
+Déploiement serveur : image `gratosx/kazisafe-q:1.25.62-q`
+(digest `sha256:a0292a51…34ff7bb`), conteneur recréé, santé `200`.
 Vérifications : `GET /v1/auth/session/profile` sans jeton → `403`,
 avec un jeton invalide → `401` (route bien enregistrée), 0 erreur applicative.
 Cette image contient les correctifs de type `INVENTORY` / `COMPTER` /
