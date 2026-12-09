@@ -24,7 +24,12 @@ class WebSessionMapperTest {
 
         String userJson = "{\"userId\":\"user-1\",\"prenom\":\"Jean\",\"nom\":\"Dupont\","
                 + "\"role\":\"Administrator\",\"region\":\"Goma\",\"entrepriseId\":\"ent-1\","
-                + "\"nomentreprise\":\"ACME\",\"email\":\"contact@acme.cd\","
+                + "\"nomentreprise\":\"ACME\",\"identification\":\"RCCM-123\","
+                + "\"idNat\":\"IDNAT-1\",\"numeroImpot\":\"IMP-9\","
+                + "\"entrepriseEmail\":\"contact@acme.cd\","
+                + "\"entreprisePhones\":\"+243900000001\","
+                + "\"entrepriseAddress\":\"Avenue du Lac, Goma\","
+                + "\"email\":\"contact@acme.cd\","
                 + "\"phone\":\"+243900000000\"}";
 
         LoginWebResult result = WebSessionMapper.fromWebCache(token, userJson);
@@ -36,6 +41,11 @@ class WebSessionMapperTest {
         assertEquals("Goma", result.getRegion());
         assertEquals("ent-1", result.getEntrepriseId());
         assertEquals("ACME", result.getNomentreprise());
+        assertEquals("RCCM-123", result.getRccm());
+        assertEquals("IDNAT-1", result.getIdNat());
+        assertEquals("IMP-9", result.getNumeroImpot());
+        assertEquals("Avenue du Lac, Goma", result.getAdresseEntreprise());
+        assertEquals("+243900000001", result.getPhoneEntrerprise());
         assertEquals("Jean", result.getPrenomUtilisateur());
         assertEquals("Dupont", result.getNomUtilisateur());
         assertEquals("+243900000000", result.getPhone());

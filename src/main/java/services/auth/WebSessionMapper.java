@@ -50,13 +50,24 @@ public final class WebSessionMapper {
                 str(user.get("nomentreprise")),
                 str(user.get("nomEntreprise")),
                 str(user.get("entrepriseName"))));
+        result.setRccm(firstNonBlank(
+                str(user.get("identification")),
+                str(user.get("rccm"))));
+        result.setIdNat(str(user.get("idNat")));
+        result.setNumeroImpot(str(user.get("numeroImpot")));
+        result.setAdresseEntreprise(str(user.get("entrepriseAddress")));
+        result.setEmailEntreprise(firstNonBlank(
+                str(user.get("entrepriseEmail")),
+                str(user.get("email"))));
+        result.setPhoneEntrerprise(firstNonBlank(
+                str(user.get("entreprisePhones")),
+                str(user.get("phones"))));
         result.setPrenomUtilisateur(firstNonBlank(
                 str(user.get("prenom")),
                 str(user.get("prenomUtilisateur"))));
         result.setNomUtilisateur(firstNonBlank(
                 str(user.get("nom")),
                 str(user.get("nomUtilisateur"))));
-        result.setEmailEntreprise(str(user.get("email")));
         result.setPhone(firstNonBlank(
                 str(user.get("phone")),
                 str(user.get("username"))));

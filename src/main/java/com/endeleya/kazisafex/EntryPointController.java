@@ -152,8 +152,9 @@ public class EntryPointController implements Initializable {
             return;
         }
         boolean online = Util.isInternetAndBaseApiReachable();
-        if (!online && hasSavedSession()) {
-            resumeSavedSession(true);
+        if (hasSavedSession()) {
+            // Session déjà enregistrée : on la restaure (hors ligne comprise).
+            resumeSavedSession(!online);
             return;
         }
         if (!online) {
@@ -161,6 +162,11 @@ public class EntryPointController implements Initializable {
                     "Aucune connexion internet. Connectez-vous une première fois pour activer le mode hors ligne.");
             return;
         }
+        openWebLogin();
+    }
+
+    /** Ouvre le parcours web Endeleya (Keycloak + choix du tenant). */
+    private void openWebLogin() {
         setWorking(true, "Ouverture de la page de connexion Endeleya...");
         WebLoginFlow.open(Kazisafex.stagex, new WebLoginFlow.Callback() {
             @Override
@@ -191,11 +197,15 @@ public class EntryPointController implements Initializable {
                     throw new IllegalStateException("Jeton de session absent");
                 }
                 Kazisafe api = KazisafeServiceFactory.createService(token);
-                LoginWebResult result = fetchProfile(api, token, session.userJson());
+                LoginWebResult result = fetchProfile(api);
+                if (result == null) {
+                    result = WebSessionMapper.fromWebCache(token, session.userJson());
+                }
                 result.setToken(token);
                 persistSessionPreferences(result);
                 fetchSubscription(api);
-                Platform.runLater(() -> finishLogin(result));
+                final LoginWebResult sessionResult = result;
+                Platform.runLater(() -> finishLogin(sessionResult));
             } catch (Exception ex) {
                 SyncLogger.getInstance().log(ex, "EntryPointController.bootstrapSession");
                 Platform.runLater(() -> setWorking(false,
@@ -205,7 +215,8 @@ public class EntryPointController implements Initializable {
         });
     }
 
-    private LoginWebResult fetchProfile(Kazisafe api, String token, String webUserJson) {
+    /** @return le profil serveur, ou {@code null} si l'appel échoue. */
+    private LoginWebResult fetchProfile(Kazisafe api) {
         try {
             Response<LoginWebResult> response = api.getSessionProfile().execute();
             if (response.isSuccessful() && response.body() != null) {
@@ -213,14 +224,13 @@ public class EntryPointController implements Initializable {
             }
             SyncLogger.getInstance().log(
                     null,
-                    "Profil de session indisponible (HTTP " + response.code()
-                            + "), repli sur le cache web",
+                    "Profil de session indisponible (HTTP " + response.code() + ")",
                     null,
                     null);
         } catch (Exception ex) {
             SyncLogger.getInstance().log(ex, "EntryPointController.fetchProfile");
         }
-        return WebSessionMapper.fromWebCache(token, webUserJson);
+        return null;
     }
 
     private void fetchSubscription(Kazisafe api) {
@@ -257,12 +267,21 @@ public class EntryPointController implements Initializable {
             pref.put("operator", (result.getNomUtilisateur() == null ? "" : result.getNomUtilisateur())
                     + " " + (result.getPrenomUtilisateur() == null ? "" : result.getPrenomUtilisateur()));
         }
+        // Marqueur de session persistée (hors ligne comme en ligne).
+        pref.putBoolean("session", true);
     }
 
     private void resumeSavedSession(boolean offline) {
         String token = TokenStore.get();
-        if (token == null || token.isBlank() || WebSessionMapper.isExpired(token, 30)) {
-            setWorking(false, "Session expirée. Connectez-vous avec votre compte Endeleya.");
+        String enterpriseId = pref.get("eUid", null);
+        if (token == null || token.isBlank()
+                || enterpriseId == null || enterpriseId.isBlank()) {
+            if (offline) {
+                setWorking(false,
+                        "Aucune session enregistrée. Connectez-vous une première fois avec Internet.");
+            } else {
+                openWebLogin();
+            }
             return;
         }
         setWorking(true, offline
@@ -273,16 +292,33 @@ public class EntryPointController implements Initializable {
                 Kazisafe api = KazisafeServiceFactory.createService(token);
                 LoginWebResult result;
                 if (offline) {
+                    // Hors ligne : la session locale chiffrée reste utilisable
+                    // même si le JWT a expiré (aucun appel serveur possible).
                     result = WebSessionMapper.fromSavedSession(token);
                 } else {
-                    result = fetchProfile(api, token, "{}");
-                    if (result.getEntrepriseId() == null) {
+                    result = fetchProfile(api);
+                    if (result == null) {
+                        boolean expired = WebSessionMapper.isExpired(token, 60);
+                        boolean stillOnline = Util.isInternetAndBaseApiReachable();
+                        if (expired && stillOnline) {
+                            // Session serveur expirée : retour au login web.
+                            Platform.runLater(() -> {
+                                setWorking(false, "Votre session a expiré. Reconnectez-vous.");
+                                openWebLogin();
+                            });
+                            return;
+                        }
+                        // Panne réseau passagère : on garde la session locale.
                         result = WebSessionMapper.fromSavedSession(token);
                     }
                 }
+                if (result == null || result.getEntrepriseId() == null) {
+                    result = WebSessionMapper.fromSavedSession(token);
+                }
                 result.setToken(token);
                 persistSessionPreferences(result);
-                fetchSubscription(api);
+                // Pas de fetchSubscription bloquant ici : la copie chiffrée
+                // existe déjà et MainuiController la rafraîchit en arrière-plan.
                 final LoginWebResult session = result;
                 Platform.runLater(() -> finishLogin(session));
             } catch (Exception ex) {
@@ -306,7 +342,9 @@ public class EntryPointController implements Initializable {
 
     private boolean hasSavedSession() {
         String token = TokenStore.get();
-        return token != null && !token.isBlank();
+        String enterpriseId = pref.get("eUid", null);
+        return token != null && !token.isBlank()
+                && enterpriseId != null && !enterpriseId.isBlank();
     }
 
     private void setWorking(boolean busy, String message) {

@@ -40,9 +40,10 @@ de session (`/v1/auth/session/profile`).
 - Source de vérité pour la navigation : `MainuiController.go()` lit
   `SubscriptionStore` (Metal/Silver/Super Gold = durée, Gold = opérations,
   PRO = bonus). Expiration → message + blocage des écrans/ventes.
-- L'abonnement est récupéré **avant** l'ouverture de l'UI
+- L'abonnement est récupéré **avant** l'ouverture de l'UI lors d'un login web
   (`EntryPointController.fetchSubscription`) puis rafraîchi par
-  `getAbonnements()` et les écrans de paiement.
+  `getAbonnements()` et les écrans de paiement. En reprise de session, la copie
+  chiffrée existante est réutilisée.
 
 ### 2.3 Catch-up asynchrone + SSE
 - `EntryPointController` charge profil + abonnement sur un thread dédié, puis
@@ -71,6 +72,54 @@ de session (`/v1/auth/session/profile`).
 - Suppression de `tyrus-standalone-client`, de `ListEncoder`, de
   `OnWebsocketCloseListener`, de la constante `WEBSOCKET` et des commentaires
   résiduels. Le SSE est l'unique canal temps réel.
+
+### 2.8 Inventaire et compter (vérification dédiée)
+- Chaîne complète : endpoints → `sync_outbox` → relais SSE → client.
+- `Inventaire` : type `INVENTORY` (mapper, consumer, `SseResponse.parseInventaire`,
+  `NotificationHandler` case `INVENTORY`, downsync `INVENTAIRE` → `INVENTORY`).
+- `Compter` : type `COMPTER` (mapper, consumer, `parseCompter`, case `COMPTER`,
+  dépendances `inventaire/mesure/produit` vérifiées avant matérialisation).
+- **Trou corrigé 1** : `/v1/inventory/sync` (bulk) ne posait pas le type ; le
+  listener JPA retombait sur `INVENTAIRE` (non mappé) et n'écrivait pas dans
+  l'outbox. Type forcé dans la ressource + garde `@PrePersist/@PreUpdate` sur
+  l'entité `Inventaire`.
+- **Trou corrigé 2** : `UserPreferences` avait le même écart de nom
+  (`USERPREFERENCES` vs `USER_PREFERENCES`) ; garde `@PrePersist/@PreUpdate`
+  ajoutée.
+- Les endpoints directs `save`, `savecount`, `{uid}/update`, `{uid}/delete`
+  diffusent déjà explicitement ; le relais outbox couvre les autres chemins.
+- Limites : les agrégats (`StockAgregate`, etc.) ne sont pas synchronisés (données
+  dérivées) et les entités système (`ENGAGER`, `USER`, `ENTREPRISE`, `AFFECTER`,
+  `ABONNEMENT`) restent hors delta `/missed` par conception.
+
+### 2.6 Entreprise, identification et logo pour la facture
+- Le choix du tenant (`GET /v1/auth/keycloak/tenants` et `/exchange`) renvoie
+  désormais `entrepriseName`, `identification`, `idNat`, `numeroImpot`,
+  `entrepriseEmail`, `entreprisePhones`, `entrepriseAddress`, `hasLogo` et
+  `logoUrl` (en plus de `entrepriseId`, `region`, `privilege`).
+- Le profil de session (`/v1/auth/session/profile`) fournit nom, RCCM,
+  adresse, téléphones, email, impôt, permissions : ces champs alimentent
+  `entreprisex` et les préférences utilisées par les factures PDF/ESC/POS.
+- Le logo n'est pas transporté en binaire dans le JSON : le client le
+  télécharge via `GET /v1/organization/{uid}/download/logo`, le persiste dans
+  `Produits/images/{uid}.png` et les générateurs de factures/bons
+  (`Util`, `PosController`, `FinancialStatementPdfExporter`) le lisent depuis
+  ce fichier. Il est donc disponible hors ligne après le premier login et
+  propre à chaque entreprise (uid).
+- Si le logo n'est pas encore téléchargé, les factures utilisent l'icône de
+  secours `gallery.png`.
+
+### 2.7 Session maintenue hors ligne
+- `TokenStore` conserve le JWT chiffré ; les préférences de session
+  (`eUid`, `region`, `userid`, rôle, contrat) sont persistées.
+- Au clic sur « Commencer » : si une session existe, elle est restaurée.
+  - **Hors ligne** : la session locale est utilisée même si le JWT a expiré
+    (aucun appel serveur possible de toute façon) ; la synchronisation reste en
+    pause et reprend au retour du réseau.
+  - **En ligne** : le profil est revalidé via `/v1/auth/session/profile` ; si
+    la session serveur a expiré, le login web est rouvert ; en cas de panne
+    réseau passagère, la session locale est conservée.
+- Aucune déconnexion automatique à l'expiration du JWT en mode hors ligne.
 
 ## 3. Contrat serveur ajouté
 
