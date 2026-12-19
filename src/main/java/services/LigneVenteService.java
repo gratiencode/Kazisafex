@@ -152,7 +152,7 @@ public class LigneVenteService implements LigneVenteStorage {
     public List<LigneVente> findLigneVentes() {
         try {
             StringBuilder sb = new StringBuilder();
-            sb.append("SELECT ligne_vente.uid, clientId, quantite, montantcdf, montantusd, COALESCE(coutAchat,0) as coutAchat,numlot,"
+            sb.append("SELECT ligne_vente.uid, clientId, ligne_vente.region, quantite, montantcdf, montantusd, COALESCE(coutAchat,0) as coutAchat,numlot,"
                     + "prixUnit, mesure_id, product_id, reference_uid, ligne_vente.deleted_at, ligne_vente.updated_at FROM ligne_vente "
                     + "JOIN produit ON ligne_vente.product_id=produit.uid");
             if (ManagedSessionFactory.isEmbedded()) {
