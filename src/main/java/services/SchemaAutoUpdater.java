@@ -71,6 +71,7 @@ public final class SchemaAutoUpdater {
             ensureAggregateSchema(connection);
             ensureStockAgregateSchema(connection);
             ensureCompterSchema(connection);
+            ensureSalesAndInventorySchema(connection);
             ensureFinancialStatementSchema(connection);
             ensureSyncOutboxSchema(connection);
         } catch (SQLException ex) {
@@ -104,6 +105,21 @@ public final class SchemaAutoUpdater {
             return;
         }
         addColumnIfMissing(connection, "compter", "theoretical_snapshot", "DOUBLE");
+    }
+
+    private static void ensureSalesAndInventorySchema(Connection connection) throws SQLException {
+        if (tableExists(connection, "ligne_vente")) {
+            addColumnIfMissing(connection, "ligne_vente", "region", "VARCHAR(120)");
+        }
+        if (tableExists(connection, "recquisition")) {
+            addColumnIfMissing(connection, "recquisition", "destroyed", "BOOLEAN");
+        }
+        if (tableExists(connection, "inventaire")) {
+            addColumnIfMissing(connection, "inventaire", "inventory_type", "VARCHAR(120)");
+            addColumnIfMissing(connection, "inventaire", "valeur_comptee", "DOUBLE");
+            addColumnIfMissing(connection, "inventaire", "valide_par", "VARCHAR(255)");
+            addColumnIfMissing(connection, "inventaire", "valide_le", "DATETIME");
+        }
     }
 
     private static void ensureAggregateSchema(Connection connection) throws SQLException {
