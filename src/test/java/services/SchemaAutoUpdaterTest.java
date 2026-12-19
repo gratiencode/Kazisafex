@@ -53,6 +53,7 @@ class SchemaAutoUpdaterTest {
                 Statement st = c.createStatement()) {
             st.executeUpdate("CREATE TABLE ligne_vente (uid INTEGER PRIMARY KEY)");
             st.executeUpdate("INSERT INTO ligne_vente(uid) VALUES (42)");
+            st.executeUpdate("CREATE TABLE vente (uid INTEGER PRIMARY KEY)");
             st.executeUpdate("CREATE TABLE recquisition (uid VARCHAR(64) PRIMARY KEY)");
             st.executeUpdate("CREATE TABLE inventaire (uid VARCHAR(64) PRIMARY KEY)");
         }
@@ -68,6 +69,7 @@ class SchemaAutoUpdaterTest {
             assertNull(rs.getString("region"), "la nouvelle region reste vide pour les ventes historiques");
         }
         try (Connection c = DriverManager.getConnection(url)) {
+            assertColumnExists(c, "vente", "region");
             assertColumnExists(c, "recquisition", "destroyed");
             assertColumnExists(c, "inventaire", "inventory_type");
             assertColumnExists(c, "inventaire", "valeur_comptee");

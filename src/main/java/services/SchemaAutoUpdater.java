@@ -108,6 +108,9 @@ public final class SchemaAutoUpdater {
     }
 
     private static void ensureSalesAndInventorySchema(Connection connection) throws SQLException {
+        if (tableExists(connection, "vente")) {
+            addColumnIfMissing(connection, "vente", "region", "VARCHAR(120)");
+        }
         if (tableExists(connection, "ligne_vente")) {
             addColumnIfMissing(connection, "ligne_vente", "region", "VARCHAR(120)");
         }
