@@ -22,6 +22,7 @@ import javafx.event.Event;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
@@ -29,6 +30,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -53,12 +55,17 @@ import data.helpers.Role;
 import data.network.Kazisafe;
 import delegates.PermissionDelegate;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -73,8 +80,16 @@ import services.utils.RegionRegistry;
 import tools.Util;
 import javafx.scene.control.DatePicker;
 import data.FingerprintMapping;
+import data.network.dto.TenantInvitationRequest;
+import data.network.dto.TenantInvitationResponse;
+import data.network.dto.TenantInvitationView;
 import delegates.FingerprintMappingDelegate;
 import tools.FingerprintScanner;
+import tools.TenantInvitationPolicy;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 
 /**
  * kazisafe.endeleya.core FXML Controller class
@@ -184,6 +199,53 @@ public class AgentController implements Initializable {
 
     ObservableList<Presence> presences;
 
+    // ---------------- Invitation d'un utilisateur dans le tenant ----------------
+    @FXML
+    private TextField tf_invite_search;
+    @FXML
+    private TextField tf_invite_email;
+    @FXML
+    private TextField tf_inviter_email;
+    @FXML
+    private TextField tf_invite_perm_search;
+    @FXML
+    private TextArea ta_invite_message;
+    @FXML
+    private Label lbl_invite_selection;
+    @FXML
+    private Label lbl_invite_error;
+    @FXML
+    private Label lbl_invite_perm_count;
+    @FXML
+    private ComboBox<String> cbx_invite_role;
+    @FXML
+    private ComboBox<String> cbx_invite_region;
+    @FXML
+    private ListView<User> lst_invite_users;
+    @FXML
+    private ListView<Permission> lst_invite_permissions;
+    @FXML
+    private Button btn_send_invitation;
+    @FXML
+    private TableView<TenantInvitationView> tbl_invitations;
+    @FXML
+    private TableColumn<TenantInvitationView, String> col_inv_email;
+    @FXML
+    private TableColumn<TenantInvitationView, String> col_inv_role;
+    @FXML
+    private TableColumn<TenantInvitationView, String> col_inv_region;
+    @FXML
+    private TableColumn<TenantInvitationView, String> col_inv_status;
+    @FXML
+    private TableColumn<TenantInvitationView, String> col_inv_expiry;
+
+    private ObservableList<User> inviteUsers;
+    private ObservableList<Permission> invitePermissions;
+    private ObservableList<TenantInvitationView> invitations;
+    private User invitedUser;
+    private final Set<String> selectedInvitePermissionIds = new java.util.LinkedHashSet<>();
+    private boolean invitationLoading;
+
     public AgentController() {
         instance = this;
     }
@@ -203,12 +265,20 @@ public class AgentController implements Initializable {
         regions = FXCollections.observableArrayList();
         regions = FXCollections.observableArrayList();
         presences = FXCollections.observableArrayList();
+        inviteUsers = FXCollections.observableArrayList();
+        invitePermissions = FXCollections.observableArrayList();
+        invitations = FXCollections.observableArrayList();
         list_agent_from_cloud.setItems(users);
+        list_agent_from_cloud.setPlaceholder(new Label("Aucun utilisateur trouvé."));
         tbl_hired_agents.setItems(employes);
+        tbl_hired_agents.setPlaceholder(new Label("Aucun collaborateur dans cette entreprise."));
         cbx_region_affect.setItems(regions);
         tbl_presence.setItems(presences);
+        tbl_presence.setPlaceholder(new Label("Aucune présence enregistrée sur cette période."));
         lst_features.setItems(notallowed);
+        lst_features.setPlaceholder(new Label("Aucune ressource disponible."));
         lst_allowed_features.setItems(allowed);
+        lst_allowed_features.setPlaceholder(new Label("Aucune ressource accordée."));
         cbx_roles_agents.setItems(FXCollections.observableArrayList(
                 bundle.getString("cbx.fondator"),
                 bundle.getString("cbx.manager"),
@@ -294,6 +364,7 @@ public class AgentController implements Initializable {
                 });
         RegionRegistry.loadAndSync(pref, kazisafe, regions);
         RegionRegistry.bindSavedRegion(pref, cbx_region_affect, regions);
+        initInvitationUi();
         refreshAgent(entr.getUid());
         refreshRoles();
         loadPresences();
@@ -317,6 +388,423 @@ public class AgentController implements Initializable {
             }
         });
 
+    }
+
+    // -------------------------------------------------------------------------
+    // Invitation d'un membre dans le tenant (menu Agents, onglet Invitation)
+    // -------------------------------------------------------------------------
+
+    private void initInvitationUi() {
+        lst_invite_users.setItems(inviteUsers);
+        lst_invite_users.setPlaceholder(new Label("Recherchez un utilisateur pour l'inviter."));
+        lst_invite_users.setCellFactory((ListView<User> param) -> new ListCell<User>() {
+            @Override
+            protected void updateItem(User item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                String name = ((item.getPrenom() == null ? "" : item.getPrenom()) + " "
+                        + (item.getNom() == null ? "" : item.getNom())).trim();
+                setText(name.isEmpty() ? item.getUid() : name + " · " + item.getPhone());
+                setGraphic(null);
+            }
+        });
+        lst_invite_users.getSelectionModel().selectedItemProperty().addListener(
+                (ObservableValue<? extends User> obs, User oldValue, User newValue) -> {
+                    if (newValue == null) {
+                        return;
+                    }
+                    invitedUser = newValue;
+                    String name = ((newValue.getPrenom() == null ? "" : newValue.getPrenom()) + " "
+                            + (newValue.getNom() == null ? "" : newValue.getNom())).trim();
+                    lbl_invite_selection.setText(name.isEmpty() ? newValue.getUid() : name);
+                    if (tf_invite_email.getText() == null || tf_invite_email.getText().isBlank()) {
+                        tf_invite_email.setText(newValue.getEmail() == null ? "" : newValue.getEmail());
+                    }
+                    setInviteError("");
+                });
+
+        lst_invite_permissions.setItems(invitePermissions);
+        lst_invite_permissions.setPlaceholder(new Label("Aucune ressource REST disponible."));
+        lst_invite_permissions.setCellFactory((ListView<Permission> param) -> new ListCell<Permission>() {
+            private final CheckBox check = new CheckBox();
+
+            @Override
+            protected void updateItem(Permission item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                check.setText(permissionDisplayName(item));
+                check.setOnAction(null);
+                check.setSelected(selectedInvitePermissionIds.contains(item.getUid()));
+                check.setOnAction(event -> {
+                    if (check.isSelected()) {
+                        selectedInvitePermissionIds.add(item.getUid());
+                    } else {
+                        selectedInvitePermissionIds.remove(item.getUid());
+                    }
+                    updateInvitePermissionCount();
+                });
+                setGraphic(check);
+            }
+        });
+        tf_invite_perm_search.textProperty().addListener((obs, oldValue, newValue) -> filterInvitationPermissions());
+
+        tbl_invitations.setItems(invitations);
+        tbl_invitations.setPlaceholder(new Label("Aucune invitation envoyée pour le moment."));
+        col_inv_email.setCellValueFactory(cell -> new SimpleStringProperty(
+                String.valueOf(cell.getValue().invitedEmail == null ? "" : cell.getValue().invitedEmail)));
+        col_inv_role.setCellValueFactory(cell -> new SimpleStringProperty(
+                String.valueOf(cell.getValue().roleName == null ? "" : cell.getValue().roleName)));
+        col_inv_region.setCellValueFactory(cell -> new SimpleStringProperty(
+                String.valueOf(cell.getValue().region == null ? "" : cell.getValue().region)));
+        col_inv_status.setCellValueFactory(cell -> new SimpleStringProperty(
+                String.valueOf(cell.getValue().status == null ? "" : cell.getValue().status)));
+        col_inv_status.setCellFactory(column -> new TableCell<TenantInvitationView, String>() {
+            @Override
+            protected void updateItem(String status, boolean empty) {
+                super.updateItem(status, empty);
+                setText(empty || status == null ? null : status);
+                setStyle(empty || status == null ? "" : invitationStatusStyle(status));
+            }
+        });
+        col_inv_expiry.setCellValueFactory(cell -> new SimpleStringProperty(formatInvitationExpiry(cell.getValue().expiresAt)));
+
+        cbx_invite_region.setItems(regions);
+        Tooltip.install(cbx_invite_region,
+                new Tooltip("Choisissez une région connue ou saisissez-en une nouvelle."));
+        Tooltip.install(cbx_invite_role,
+                new Tooltip("Les rôles plateforme (Administrator, Agent, Supervisor…) ne sont pas invitables."));
+        Tooltip.install(tf_invite_search,
+                new Tooltip("Recherche parmi les comptes Kazisafe existants (3 caractères minimum)."));
+        Tooltip.install(tf_invite_email, new Tooltip("Adresse à laquelle le lien d'acceptation sera envoyé."));
+        Tooltip.install(tf_inviter_email, new Tooltip("Votre adresse professionnelle, affichée à l'invité."));
+        Tooltip.install(tf_invite_perm_search, new Tooltip("Filtre les ressources REST par nom ou par table."));
+        String savedInviterEmail = pref.get("email", pref.get("useremail", pref.get("inviterEmail", "")));
+        if (savedInviterEmail != null && !savedInviterEmail.isBlank()) {
+            tf_inviter_email.setText(savedInviterEmail);
+        }
+        loadInvitableRoles();
+        loadInvitationPermissions();
+        refreshInvitations();
+    }
+
+    private void loadInvitableRoles() {
+        // Valeurs locales immédiatement disponibles, puis alignement sur l'enum backend.
+        Platform.runLater(() -> {
+            List<String> local = TenantInvitationPolicy.mergeRoles(null);
+            cbx_invite_role.setItems(FXCollections.observableArrayList(local));
+            int managerIndex = local.indexOf("Manager");
+            cbx_invite_role.getSelectionModel().select(managerIndex >= 0 ? managerIndex : 0);
+        });
+        kazisafe.getInvitableRoles().enqueue(new retrofit2.Callback<List<String>>() {
+            @Override
+            public void onResponse(retrofit2.Call<List<String>> call, retrofit2.Response<List<String>> rspns) {
+                if (!rspns.isSuccessful() || rspns.body() == null || rspns.body().isEmpty()) {
+                    return;
+                }
+                List<String> roles = TenantInvitationPolicy.mergeRoles(rspns.body());
+                Platform.runLater(() -> {
+                    String current = cbx_invite_role.getValue();
+                    cbx_invite_role.setItems(FXCollections.observableArrayList(roles));
+                    int index = roles.indexOf(current);
+                    cbx_invite_role.getSelectionModel().select(index >= 0 ? index : 0);
+                });
+            }
+
+            @Override
+            public void onFailure(retrofit2.Call<List<String>> call, Throwable thrwbl) {
+                SyncLogger.getInstance().log(thrwbl, "AgentController.loadInvitableRoles");
+            }
+        });
+    }
+
+    private void loadInvitationPermissions() {
+        kazisafe.loadPermissions().enqueue(new retrofit2.Callback<List<Permission>>() {
+            @Override
+            public void onResponse(retrofit2.Call<List<Permission>> call, retrofit2.Response<List<Permission>> rspns) {
+                if (!rspns.isSuccessful() || rspns.body() == null) {
+                    return;
+                }
+                Platform.runLater(() -> {
+                    List<Permission> tenantPermissions = new ArrayList<>();
+                    for (Permission permission : rspns.body()) {
+                        if (TenantInvitationPolicy.isTenantPermission(permission.getPermissionname())) {
+                            tenantPermissions.add(permission);
+                        }
+                    }
+                    invitePermissions.setAll(tenantPermissions);
+                    filterInvitationPermissions();
+                });
+            }
+
+            @Override
+            public void onFailure(retrofit2.Call<List<Permission>> call, Throwable thrwbl) {
+                SyncLogger.getInstance().log(thrwbl, "AgentController.loadInvitationPermissions");
+            }
+        });
+    }
+
+    private void filterInvitationPermissions() {
+        String query = tf_invite_perm_search.getText() == null ? "" : tf_invite_perm_search.getText().trim();
+        if (query.isEmpty()) {
+            lst_invite_permissions.setItems(invitePermissions);
+            return;
+        }
+        String lower = query.toLowerCase(java.util.Locale.ROOT);
+        ObservableList<Permission> filtered = FXCollections.observableArrayList();
+        for (Permission permission : invitePermissions) {
+            String label = permissionDisplayName(permission).toLowerCase(java.util.Locale.ROOT);
+            if (label.contains(lower) || String.valueOf(permission.getUid()).toLowerCase(java.util.Locale.ROOT).contains(lower)) {
+                filtered.add(permission);
+            }
+        }
+        lst_invite_permissions.setItems(filtered);
+    }
+
+    private static String permissionDisplayName(Permission permission) {
+        String name = permission.getPermissionname() == null ? "" : permission.getPermissionname();
+        String table = permission.getTablename() == null ? "" : permission.getTablename();
+        return table.isEmpty() ? name : name + " · " + table;
+    }
+
+    private void updateInvitePermissionCount() {
+        int count = selectedInvitePermissionIds.size();
+        lbl_invite_perm_count.setText(count + " ressource" + (count > 1 ? "s" : "") + " sélectionnée" + (count > 1 ? "s" : ""));
+    }
+
+    private static String formatInvitationExpiry(String value) {
+        if (value == null || value.isBlank()) {
+            return "";
+        }
+        try {
+            return LocalDateTime.ofInstant(Instant.parse(value), ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT));
+        } catch (RuntimeException ex) {
+            return value;
+        }
+    }
+
+    private static String invitationStatusStyle(String status) {
+        if (status == null) {
+            return "";
+        }
+        return switch (status.toUpperCase(java.util.Locale.ROOT)) {
+            case "ACCEPTED" -> "-fx-text-fill: #047857; -fx-font-weight: bold;";
+            case "REFUSED", "CANCELLED" -> "-fx-text-fill: #b91c1c; -fx-font-weight: bold;";
+            case "EXPIRED" -> "-fx-text-fill: #64748b;";
+            default -> "-fx-text-fill: #b45309; -fx-font-weight: bold;";
+        };
+    }
+
+    @FXML
+    private void searchInvitationUser(ActionEvent event) {
+        String term = tf_invite_search.getText() == null ? "" : tf_invite_search.getText().trim();
+        if (term.length() < 3) {
+            setInviteError("Saisissez au moins 3 caractères pour rechercher un utilisateur.");
+            return;
+        }
+        setInviteError("");
+        setProgressVisible(true);
+        kazisafe.searchUser(term).enqueue(new retrofit2.Callback<List<User>>() {
+            @Override
+            public void onResponse(retrofit2.Call<List<User>> call, retrofit2.Response<List<User>> rspns) {
+                Platform.runLater(() -> {
+                    setProgressVisible(false);
+                    if (!rspns.isSuccessful() || rspns.body() == null) {
+                        setInviteError("La recherche d'utilisateurs a échoué.");
+                        return;
+                    }
+                    inviteUsers.setAll(rspns.body());
+                    if (rspns.body().isEmpty()) {
+                        setInviteError("Aucun utilisateur trouvé pour cette recherche.");
+                    }
+                });
+            }
+
+            @Override
+            public void onFailure(retrofit2.Call<List<User>> call, Throwable thrwbl) {
+                Platform.runLater(() -> {
+                    setProgressVisible(false);
+                    setInviteError("La recherche d'utilisateurs a échoué : " + thrwbl.getMessage());
+                });
+            }
+        });
+    }
+
+    @FXML
+    private void sendInvitation(ActionEvent event) {
+        if (invitationLoading) {
+            return;
+        }
+        String userId = invitedUser == null ? null : invitedUser.getUid();
+        String roleName = cbx_invite_role.getValue();
+        String region = cbx_invite_region.getValue();
+        String invited = tf_invite_email.getText();
+        String inviter = tf_inviter_email.getText();
+        String validation = TenantInvitationPolicy.validate(userId, roleName, region, invited, inviter);
+        if (validation != null) {
+            setInviteError(validation);
+            return;
+        }
+
+        TenantInvitationRequest request = new TenantInvitationRequest();
+        request.invitedUserId = userId;
+        request.invitedEmail = invited.trim();
+        request.inviterEmail = inviter.trim();
+        request.roleName = TenantInvitationPolicy.validateRole(roleName);
+        request.privilege = request.roleName;
+        request.region = TenantInvitationPolicy.normalizeRegion(region);
+        request.permissionIds = TenantInvitationPolicy.permissionIds(selectedInvitePermissionIds);
+        request.message = ta_invite_message.getText() == null ? "" : ta_invite_message.getText().trim();
+
+        setInvitationLoading(true);
+        setInviteError("");
+        kazisafe.sendTenantInvitation(request).enqueue(new retrofit2.Callback<TenantInvitationResponse>() {
+            @Override
+            public void onResponse(retrofit2.Call<TenantInvitationResponse> call,
+                    retrofit2.Response<TenantInvitationResponse> rspns) {
+                Platform.runLater(() -> {
+                    setInvitationLoading(false);
+                    if (!rspns.isSuccessful() || rspns.body() == null) {
+                        setInviteError(errorMessage(rspns, "Impossible d'envoyer l'invitation."));
+                        return;
+                    }
+                    showInvitationSent(rspns.body());
+                    clearInvitationForm();
+                    refreshInvitations();
+                });
+            }
+
+            @Override
+            public void onFailure(retrofit2.Call<TenantInvitationResponse> call, Throwable thrwbl) {
+                Platform.runLater(() -> {
+                    setInvitationLoading(false);
+                    setInviteError("Impossible d'envoyer l'invitation : " + thrwbl.getMessage());
+                });
+            }
+        });
+    }
+
+    private static final Pattern API_MESSAGE =
+            Pattern.compile("\"message\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+
+    private String errorMessage(retrofit2.Response<?> response, String fallback) {
+        if (response.errorBody() == null) {
+            return fallback;
+        }
+        try {
+            String body = response.errorBody().string();
+            if (body == null || body.isBlank()) {
+                return fallback;
+            }
+            Matcher matcher = API_MESSAGE.matcher(body);
+            if (matcher.find()) {
+                return matcher.group(1)
+                        .replace("\\\"", "\"")
+                        .replace("\\n", " ")
+                        .replace("\\\\", "\\");
+            }
+            return body.length() > 200 ? body.substring(0, 200) : body;
+        } catch (java.io.IOException ex) {
+            SyncLogger.getInstance().log(ex, "AgentController.errorMessage");
+        }
+        return fallback;
+    }
+
+    private void showInvitationSent(TenantInvitationResponse response) {
+        ButtonType copyLink = new ButtonType("Copier le lien");
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Invitation envoyée");
+        alert.setHeaderText(null);
+        alert.setContentText("L'invitation a été créée pour " + tf_invite_email.getText()
+                + (response.emailSent ? " et le mail a été envoyé."
+                        : " mais le mail n'a pas pu être envoyé : transmettez le lien manuellement.")
+                + "\n\n" + response.invitationUrl);
+        alert.getButtonTypes().setAll(copyLink, ButtonType.OK);
+        alert.showAndWait().ifPresent(choice -> {
+            if (choice == copyLink && response.invitationUrl != null) {
+                ClipboardContent content = new ClipboardContent();
+                content.putString(response.invitationUrl);
+                Clipboard.getSystemClipboard().setContent(content);
+            }
+        });
+    }
+
+    private void clearInvitationForm() {
+        invitedUser = null;
+        inviteUsers.clear();
+        selectedInvitePermissionIds.clear();
+        tf_invite_search.clear();
+        tf_invite_email.clear();
+        ta_invite_message.clear();
+        lbl_invite_selection.setText("Aucun utilisateur sélectionné");
+        updateInvitePermissionCount();
+        lst_invite_permissions.setItems(invitePermissions);
+        lst_invite_permissions.refresh();
+        setInviteError("");
+    }
+
+    private void setInviteError(String message) {
+        lbl_invite_error.setText(message == null ? "" : message);
+    }
+
+    private void setInvitationLoading(boolean loading) {
+        invitationLoading = loading;
+        btn_send_invitation.setDisable(loading);
+        btn_send_invitation.setText(loading ? "Envoi en cours…" : "Envoyer l'invitation");
+        setProgressVisible(loading);
+    }
+
+    /**
+     * L'overlay de progression est déclaré avant le TabPane dans le FXML :
+     * sans {@code toFront()} il reste derrière les onglets et devient invisible.
+     */
+    private void setProgressVisible(boolean visible) {
+        if (!Platform.isFxApplicationThread()) {
+            Platform.runLater(() -> setProgressVisible(visible));
+            return;
+        }
+        pane_progress.setVisible(visible);
+        if (visible) {
+            pane_progress.toFront();
+        }
+    }
+
+    @FXML
+    private void refreshInvitations(ActionEvent event) {
+        refreshInvitations();
+    }
+
+    private void refreshInvitations() {
+        kazisafe.listTenantInvitations().enqueue(new retrofit2.Callback<List<TenantInvitationView>>() {
+            @Override
+            public void onResponse(retrofit2.Call<List<TenantInvitationView>> call,
+                    retrofit2.Response<List<TenantInvitationView>> rspns) {
+                if (!rspns.isSuccessful() || rspns.body() == null) {
+                    Platform.runLater(() -> setInviteError(
+                            errorMessage(rspns, "Impossible de charger les invitations.")));
+                    return;
+                }
+                Platform.runLater(() -> {
+                    invitations.setAll(rspns.body());
+                    setInviteError("");
+                });
+            }
+
+            @Override
+            public void onFailure(retrofit2.Call<List<TenantInvitationView>> call, Throwable thrwbl) {
+                SyncLogger.getInstance().log(thrwbl, "AgentController.refreshInvitations");
+                Platform.runLater(() -> setInviteError(
+                        "Impossible de charger les invitations : " + thrwbl.getMessage()));
+            }
+        });
     }
 
     private void addAllPerms() {
@@ -383,12 +871,12 @@ public class AgentController implements Initializable {
     }
 
     public void refreshAgent(String entr) {
-        pane_progress.setVisible(true);
+        setProgressVisible(true);
         kazisafe.findEmployees(entr)
                 .enqueue(new Callback<List<Employee>>() {
                     @Override
                     public void onResponse(Call<List<Employee>> call, Response<List<Employee>> rspns) {
-                        pane_progress.setVisible(false);
+                        setProgressVisible(false);
                         System.out.println("Response cloud " + rspns.code());
                         if (rspns.isSuccessful()) {
                             List<Employee> empl = rspns.body();
@@ -398,7 +886,7 @@ public class AgentController implements Initializable {
 
                     @Override
                     public void onFailure(Call<List<Employee>> call, Throwable thrwbl) {
-                        pane_progress.setVisible(false);
+                        setProgressVisible(false);
                         MainUI.notify(null, bundle.getString("error"), bundle.getString("notfinish"), 3, "error");
                     }
                 });
@@ -417,11 +905,11 @@ public class AgentController implements Initializable {
         if (tf_search_field_cloud.getText().isEmpty()) {
             return;
         }
-        pane_progress.setVisible(true);
+        setProgressVisible(true);
         kazisafe.searchUser(tf_search_field_cloud.getText()).enqueue(new Callback<List<User>>() {
             @Override
             public void onResponse(Call<List<User>> call, Response<List<User>> rspns) {
-                pane_progress.setVisible(false);
+                setProgressVisible(false);
                 System.out.println("search response " + rspns.code());
                 if (rspns.isSuccessful()) {
                     List<User> usez = rspns.body();
@@ -438,7 +926,7 @@ public class AgentController implements Initializable {
 
             @Override
             public void onFailure(Call<List<User>> call, Throwable thrwbl) {
-                pane_progress.setVisible(false);
+                setProgressVisible(false);
                 System.err.println("error " + thrwbl.getMessage());
             }
         });
@@ -582,7 +1070,7 @@ public class AgentController implements Initializable {
         kazisafe.loadAgentPermission(engagementId).enqueue(new Callback<List<Permission>>() {
             @Override
             public void onResponse(Call<List<Permission>> call, Response<List<Permission>> rspns) {
-                pane_progress.setVisible(false);
+                setProgressVisible(false);
                 System.out.println("search response " + rspns.code());
                 if (rspns.isSuccessful()) {
                     List<Permission> perms = rspns.body();
@@ -603,7 +1091,7 @@ public class AgentController implements Initializable {
 
             @Override
             public void onFailure(Call<List<Permission>> call, Throwable thrwbl) {
-                pane_progress.setVisible(false);
+                setProgressVisible(false);
                 System.err.println("error in perms : " + thrwbl.getMessage());
             }
         });
@@ -614,7 +1102,7 @@ public class AgentController implements Initializable {
         kazisafe.loadPermissions().enqueue(new Callback<List<Permission>>() {
             @Override
             public void onResponse(Call<List<Permission>> call, Response<List<Permission>> rspns) {
-                pane_progress.setVisible(false);
+                setProgressVisible(false);
                 System.out.println("search response " + rspns.code());
                 if (rspns.isSuccessful()) {
                     List<Permission> perms = rspns.body();
@@ -631,7 +1119,7 @@ public class AgentController implements Initializable {
 
             @Override
             public void onFailure(Call<List<Permission>> call, Throwable thrwbl) {
-                pane_progress.setVisible(false);
+                setProgressVisible(false);
                 System.err.println("error in perms : " + thrwbl.getMessage());
             }
         });

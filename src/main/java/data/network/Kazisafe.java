@@ -32,6 +32,11 @@ import data.dto.VenteUpsertDto;
 import data.network.dto.BatchMutationDto;
 import data.network.dto.BatchResultDto;
 import data.network.dto.SyncOutboxDto;
+import data.network.dto.TenantInvitationOutcome;
+import data.network.dto.TenantInvitationRequest;
+import data.network.dto.TenantInvitationRespondRequest;
+import data.network.dto.TenantInvitationResponse;
+import data.network.dto.TenantInvitationView;
 import java.util.List;
 import okhttp3.RequestBody;
 import okhttp3.ResponseBody;
@@ -429,6 +434,25 @@ public interface Kazisafe {
 
     @GET("engagee/show/regions")
     Call<List<String>> getRegions();
+
+    // ---------------- Invitation d'un utilisateur dans le tenant ----------------
+    /** Envoie une invitation : l'engager n'est créé qu'après acceptation. */
+    @POST("tenant-invitations")
+    Call<TenantInvitationResponse> sendTenantInvitation(@Body TenantInvitationRequest request);
+
+    @GET("tenant-invitations")
+    Call<List<TenantInvitationView>> listTenantInvitations();
+
+    /** Rôles invitables dérivés de l'enum backend. */
+    @GET("tenant-invitations/roles")
+    Call<List<String>> getInvitableRoles();
+
+    @GET("tenant-invitations/view")
+    Call<TenantInvitationView> viewTenantInvitation(@Query("token") String token);
+
+    /** Réponse publique à une invitation (capability token à usage unique). */
+    @POST("tenant-invitations/respond")
+    Call<TenantInvitationOutcome> respondTenantInvitation(@Body TenantInvitationRespondRequest request);
 
     @GET("engagee/show/employees/{entr}")
     Call<List<Employee>> findEmployees(@Path("entr") String entr);

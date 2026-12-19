@@ -78,7 +78,7 @@
       <TextField fx:id="tf_input_tailleproduit" layoutX="109.0" layoutY="571.0" prefHeight="24.0" prefWidth="407.0" promptText="%xtxtf.prompt.tail" />
       <TextField fx:id="tf_input_couleurproduit" layoutX="109.0" layoutY="605.0" prefHeight="24.0" prefWidth="407.0" promptText="%xtxtf.prompt.color" />
       <Separator layoutX="-1.0" layoutY="722.0" prefHeight="16.0" prefWidth="600.0" />
-      <Button layoutX="252.0" layoutY="738.0" mnemonicParsing="false" onAction="#close" onMouseClicked="#close" prefHeight="36.0" prefWidth="90.0" style="-fx-background-color: #cccccc;" text="%xbtn.close" textFill="WHITE">
+      <Button layoutX="252.0" layoutY="738.0" mnemonicParsing="false" onAction="#close" prefHeight="36.0" prefWidth="90.0" style="-fx-background-color: #cccccc;" text="%xbtn.close" textFill="WHITE">
          <cursor>
             <Cursor fx:constant="HAND" />
          </cursor></Button>

@@ -52,7 +52,7 @@
          </font></Label>
       <Label layoutX="11.0" layoutY="640.0" style="-fx-text-fill: #72819c; -fx-font-size: 11px;" text="%xGratien.disclaimer" AnchorPane.bottomAnchor="7.0" AnchorPane.leftAnchor="11.0" />
       <Label layoutX="66.0" layoutY="41.0" style="-fx-text-fill: #1fa8cf; -fx-font-weight: bold;" text="%xGratien.subtitle" />
-      <Button layoutX="8.0" layoutY="601.0" mnemonicParsing="false" onAction="#addAttachemnts" prefHeight="36.0" prefWidth="32.0" style="-fx-background-color: linear-gradient(to right, #44cef5, #1fa8cf); -fx-background-radius: 18; -fx-effect: dropshadow(gaussian, rgba(68,206,245,0.28), 12, 0.25, 0, 4);" text="+" textFill="WHITE" AnchorPane.bottomAnchor="26.0" AnchorPane.leftAnchor="10.0">
+      <Button layoutX="8.0" layoutY="601.0" mnemonicParsing="false" onAction="#addAttachments" prefHeight="36.0" prefWidth="32.0" style="-fx-background-color: linear-gradient(to right, #44cef5, #1fa8cf); -fx-background-radius: 18; -fx-effect: dropshadow(gaussian, rgba(68,206,245,0.28), 12, 0.25, 0, 4);" text="+" textFill="WHITE" AnchorPane.bottomAnchor="26.0" AnchorPane.leftAnchor="10.0">
          <font>
             <Font name="System Bold" size="17.0" />
          </font>

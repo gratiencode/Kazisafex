@@ -287,6 +287,7 @@ public class ProduitsController implements Initializable {
     public void initialize(URL url, ResourceBundle rb) {
         bundle = rb;
         produitsList = FXCollections.observableArrayList();
+        table.setPlaceholder(new Label("Aucun produit ne correspond à ce filtre."));
         catList = FXCollections.observableArrayList();
         regions = FXCollections.observableArrayList();
         selectedproduct = new HashSet<>();

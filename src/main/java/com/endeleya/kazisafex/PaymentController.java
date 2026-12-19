@@ -647,6 +647,7 @@ public class PaymentController
         this.comptes = FXCollections.observableArrayList((Collection) CompteTresorDelegate.findCompteTresors((String) this.region));
         this.cbx_clients.setItems(this.clients);
         this.cbx_comptes.setItems(this.comptes);
+        this.tbl_bill_products.setPlaceholder(new Label("Aucun article sur cette facture."));
         this.f = FileUtils.pointFile((String) (this.entreprise.getUid() + ".png"));
         if (!this.f.exists()) {
             File parent = this.f.getParentFile();

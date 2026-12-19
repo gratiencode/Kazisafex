@@ -260,6 +260,9 @@ public class ClientController implements Initializable {
         orgs = FXCollections.observableArrayList(ClientOrganisationDelegate.findClientOrganisations());
 
         list_vu_saved_client_.setItems(lsclts);
+        list_vu_saved_client_.setPlaceholder(new Label("Aucun client enregistré."));
+        listvu_clients_debt.setPlaceholder(new Label("Aucun client avec une dette en cours."));
+        tb_client_debt_details.setPlaceholder(new Label("Sélectionnez un client pour voir ses dettes."));
 
         cbx_type_client_.setItems(FXCollections.observableArrayList(bundle.getString("consumer"),
                 bundle.getString("wholesaler"), bundle.getString("detailor"), bundle.getString("subscriber")));

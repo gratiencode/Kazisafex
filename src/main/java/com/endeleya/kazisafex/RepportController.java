@@ -1110,23 +1110,36 @@ public class RepportController implements Initializable {
         cbx_periodicity.getSelectionModel().selectFirst();
         cbx_regions.setItems(regions);
         tbreport.setItems(ventePr);
+        tbreport.setPlaceholder(new Label("Aucune vente sur la période sélectionnée."));
         tb_cat_report.setItems(ventePerCategory);
+        tb_cat_report.setPlaceholder(new Label("Aucune vente par catégorie."));
         clt_tbreport.setItems(ventePerClient);
+        clt_tbreport.setPlaceholder(new Label("Aucune vente par client."));
         tb_immobilisations.setItems(immobilisations);
+        tb_immobilisations.setPlaceholder(new Label("Aucune immobilisation sur cette période."));
+        recentSales.setPlaceholder(new Label("Aucune vente récente."));
+        tb_fin_bilan.setPlaceholder(new Label("Aucun bilan disponible."));
+        tb_fin_cr.setPlaceholder(new Label("Aucun compte de résultat disponible."));
+        tb_fin_flux.setPlaceholder(new Label("Aucun flux de trésorerie disponible."));
         if (tb_ach_fourn != null) {
             tb_ach_fourn.setItems(achatFournisseur);
+            tb_ach_fourn.setPlaceholder(new Label("Aucun achat par fournisseur."));
         }
         if (tb_ach_prod != null) {
             tb_ach_prod.setItems(achatProduit);
+            tb_ach_prod.setPlaceholder(new Label("Aucun achat par produit."));
         }
         if (tb_ach_mois != null) {
             tb_ach_mois.setItems(achatMois);
+            tb_ach_mois.setPlaceholder(new Label("Aucun achat par mois."));
         }
         if (tb_depenses != null) {
             tb_depenses.setItems(depensesParImputation);
+            tb_depenses.setPlaceholder(new Label("Aucune dépense par imputation."));
         }
         if (tb_depenses_detail != null) {
             tb_depenses_detail.setItems(depensesDetail);
+            tb_depenses_detail.setPlaceholder(new Label("Aucun détail de dépense."));
         }
         configTableAchats();
         configTableDepenses();

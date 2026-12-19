@@ -173,6 +173,9 @@ public class SuppliersController implements Initializable {
         lisvraison = FXCollections.observableArrayList(LivraisonDelegate.findLivraisons());
         lisfournisseur = FXCollections.observableArrayList(FournisseurDelegate.findFournisseurs());
         listvu_list_fournisseurs.setItems(lisfournisseur);
+        listvu_list_fournisseurs.setPlaceholder(new Label("Aucun fournisseur enregistré."));
+        listvu_suppliers_debt.setPlaceholder(new Label("Aucun fournisseur avec une dette en cours."));
+        tb_debt_details.setPlaceholder(new Label("Sélectionnez un fournisseur pour voir ses dettes."));
         if (choosenf != null) {
             tf_nom_fourn.setText(choosenf.getNomFourn());
             tf_phone_fourn.setText(choosenf.getPhone());

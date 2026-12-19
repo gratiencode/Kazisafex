@@ -13,6 +13,7 @@
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.TextArea?>
 <?import javafx.scene.effect.DropShadow?>
 <?import javafx.scene.image.Image?>
 <?import javafx.scene.image.ImageView?>
@@ -214,6 +215,53 @@
                         </BorderPane>
                      </children>
                   </AnchorPane>
+            </content>
+          </Tab>
+          <Tab fx:id="tab_invitation" text="Invitation">
+            <content>
+              <AnchorPane minHeight="0.0" minWidth="0.0" prefHeight="466.0" prefWidth="745.0" style="-fx-background-color: #ffffff; -fx-background-radius: 12;">
+                <children>
+                  <!-- Recherche d'utilisateur et récapitulatif de la sélection -->
+                  <TextField fx:id="tf_invite_search" layoutX="14.0" layoutY="10.0" onAction="#searchInvitationUser" prefHeight="26.0" prefWidth="250.0" promptText="Rechercher un utilisateur (3 caractères min.)" />
+                  <Button layoutX="270.0" layoutY="10.0" mnemonicParsing="false" onAction="#searchInvitationUser" prefHeight="26.0" prefWidth="84.0" style="-fx-background-color: #44cef5;" text="Chercher" textFill="WHITE" />
+                  <Label fx:id="lbl_invite_selection" layoutX="365.0" layoutY="14.0" prefHeight="22.0" prefWidth="365.0" style="-fx-text-fill: #64748b;" text="Aucun utilisateur sélectionné" />
+
+                  <!-- Résultats de recherche -->
+                  <ListView fx:id="lst_invite_users" layoutX="14.0" layoutY="46.0" prefHeight="166.0" prefWidth="250.0" style="-fx-background-radius: 12; -fx-border-color: #44cef5; -fx-border-radius: 12;" />
+
+                  <!-- Rôle, région, emails et message -->
+                  <ComboBox fx:id="cbx_invite_role" layoutX="280.0" layoutY="46.0" prefHeight="26.0" prefWidth="150.0" promptText="Rôle" />
+                  <ComboBox fx:id="cbx_invite_region" editable="true" layoutX="440.0" layoutY="46.0" prefHeight="26.0" prefWidth="150.0" promptText="Région (modifiable)" />
+                  <TextField fx:id="tf_invite_email" layoutX="280.0" layoutY="82.0" prefHeight="26.0" prefWidth="310.0" promptText="Email de l'invité" />
+                  <TextField fx:id="tf_inviter_email" layoutX="280.0" layoutY="116.0" prefHeight="26.0" prefWidth="310.0" promptText="Votre email professionnel" />
+                  <TextArea fx:id="ta_invite_message" layoutX="280.0" layoutY="150.0" prefHeight="62.0" prefWidth="310.0" promptText="Message personnel (optionnel)" wrapText="true" />
+
+                  <!-- Ressources REST -->
+                  <TextField fx:id="tf_invite_perm_search" layoutX="600.0" layoutY="46.0" prefHeight="26.0" prefWidth="131.0" promptText="Filtrer ressources" />
+                  <ListView fx:id="lst_invite_permissions" layoutX="600.0" layoutY="80.0" prefHeight="132.0" prefWidth="131.0" style="-fx-background-radius: 12; -fx-border-color: #44cef5; -fx-border-radius: 12;" />
+                  <Label fx:id="lbl_invite_perm_count" layoutX="600.0" layoutY="216.0" prefHeight="18.0" prefWidth="131.0" style="-fx-font-size: 11px; -fx-text-fill: #64748b;" text="0 ressources sélectionnées" />
+
+                  <!-- Validation et actions -->
+                  <Label fx:id="lbl_invite_error" layoutX="14.0" layoutY="222.0" prefHeight="20.0" prefWidth="450.0" style="-fx-text-fill: #b45309; -fx-font-size: 11px;" text="" />
+                  <Button layoutX="480.0" layoutY="218.0" mnemonicParsing="false" onAction="#refreshInvitations" prefHeight="26.0" prefWidth="100.0" text="Actualiser" />
+                  <Button fx:id="btn_send_invitation" layoutX="590.0" layoutY="218.0" mnemonicParsing="false" onAction="#sendInvitation" prefHeight="26.0" prefWidth="141.0" style="-fx-background-color: #44cef5;" text="Envoyer l'invitation" textFill="WHITE" />
+
+                  <!-- Suivi des invitations -->
+                  <Separator layoutX="14.0" layoutY="252.0" prefHeight="3.0" prefWidth="717.0" />
+                  <TableView fx:id="tbl_invitations" layoutX="14.0" layoutY="262.0" prefHeight="190.0" prefWidth="717.0" tableMenuButtonVisible="true">
+                    <columns>
+                      <TableColumn fx:id="col_inv_email" prefWidth="190.0" text="Invité" />
+                      <TableColumn fx:id="col_inv_role" prefWidth="110.0" text="Rôle" />
+                      <TableColumn fx:id="col_inv_region" prefWidth="110.0" text="Région" />
+                      <TableColumn fx:id="col_inv_status" prefWidth="100.0" text="Statut" />
+                      <TableColumn fx:id="col_inv_expiry" prefWidth="160.0" text="Expiration" />
+                    </columns>
+                    <columnResizePolicy>
+                      <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                    </columnResizePolicy>
+                  </TableView>
+                </children>
+              </AnchorPane>
             </content>
           </Tab>
           <Tab fx:id="tab_presence" text="Présences">
