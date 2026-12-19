@@ -201,8 +201,6 @@ public class AgentController implements Initializable {
 
     // ---------------- Invitation d'un utilisateur dans le tenant ----------------
     @FXML
-    private TextField tf_invite_search;
-    @FXML
     private TextField tf_invite_email;
     @FXML
     private TextField tf_inviter_email;
@@ -211,8 +209,6 @@ public class AgentController implements Initializable {
     @FXML
     private TextArea ta_invite_message;
     @FXML
-    private Label lbl_invite_selection;
-    @FXML
     private Label lbl_invite_error;
     @FXML
     private Label lbl_invite_perm_count;
@@ -220,8 +216,6 @@ public class AgentController implements Initializable {
     private ComboBox<String> cbx_invite_role;
     @FXML
     private ComboBox<String> cbx_invite_region;
-    @FXML
-    private ListView<User> lst_invite_users;
     @FXML
     private ListView<Permission> lst_invite_permissions;
     @FXML
@@ -239,10 +233,8 @@ public class AgentController implements Initializable {
     @FXML
     private TableColumn<TenantInvitationView, String> col_inv_expiry;
 
-    private ObservableList<User> inviteUsers;
     private ObservableList<Permission> invitePermissions;
     private ObservableList<TenantInvitationView> invitations;
-    private User invitedUser;
     private final Set<String> selectedInvitePermissionIds = new java.util.LinkedHashSet<>();
     private boolean invitationLoading;
 
@@ -265,7 +257,6 @@ public class AgentController implements Initializable {
         regions = FXCollections.observableArrayList();
         regions = FXCollections.observableArrayList();
         presences = FXCollections.observableArrayList();
-        inviteUsers = FXCollections.observableArrayList();
         invitePermissions = FXCollections.observableArrayList();
         invitations = FXCollections.observableArrayList();
         list_agent_from_cloud.setItems(users);
@@ -395,38 +386,6 @@ public class AgentController implements Initializable {
     // -------------------------------------------------------------------------
 
     private void initInvitationUi() {
-        lst_invite_users.setItems(inviteUsers);
-        lst_invite_users.setPlaceholder(new Label("Recherchez un utilisateur pour l'inviter."));
-        lst_invite_users.setCellFactory((ListView<User> param) -> new ListCell<User>() {
-            @Override
-            protected void updateItem(User item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                    return;
-                }
-                String name = ((item.getPrenom() == null ? "" : item.getPrenom()) + " "
-                        + (item.getNom() == null ? "" : item.getNom())).trim();
-                setText(name.isEmpty() ? item.getUid() : name + " · " + item.getPhone());
-                setGraphic(null);
-            }
-        });
-        lst_invite_users.getSelectionModel().selectedItemProperty().addListener(
-                (ObservableValue<? extends User> obs, User oldValue, User newValue) -> {
-                    if (newValue == null) {
-                        return;
-                    }
-                    invitedUser = newValue;
-                    String name = ((newValue.getPrenom() == null ? "" : newValue.getPrenom()) + " "
-                            + (newValue.getNom() == null ? "" : newValue.getNom())).trim();
-                    lbl_invite_selection.setText(name.isEmpty() ? newValue.getUid() : name);
-                    if (tf_invite_email.getText() == null || tf_invite_email.getText().isBlank()) {
-                        tf_invite_email.setText(newValue.getEmail() == null ? "" : newValue.getEmail());
-                    }
-                    setInviteError("");
-                });
-
         lst_invite_permissions.setItems(invitePermissions);
         lst_invite_permissions.setPlaceholder(new Label("Aucune ressource REST disponible."));
         lst_invite_permissions.setCellFactory((ListView<Permission> param) -> new ListCell<Permission>() {
@@ -481,9 +440,8 @@ public class AgentController implements Initializable {
                 new Tooltip("Choisissez une région connue ou saisissez-en une nouvelle."));
         Tooltip.install(cbx_invite_role,
                 new Tooltip("Les rôles plateforme (Administrator, Agent, Supervisor…) ne sont pas invitables."));
-        Tooltip.install(tf_invite_search,
-                new Tooltip("Recherche parmi les comptes Kazisafe existants (3 caractères minimum)."));
-        Tooltip.install(tf_invite_email, new Tooltip("Adresse à laquelle le lien d'acceptation sera envoyé."));
+        Tooltip.install(tf_invite_email,
+                new Tooltip("Adresse du membre, qu'il ait déjà un compte Kazisafe ou non."));
         Tooltip.install(tf_inviter_email, new Tooltip("Votre adresse professionnelle, affichée à l'invité."));
         Tooltip.install(tf_invite_perm_search, new Tooltip("Filtre les ressources REST par nom ou par table."));
         String savedInviterEmail = pref.get("email", pref.get("useremail", pref.get("inviterEmail", "")));
@@ -604,58 +562,21 @@ public class AgentController implements Initializable {
     }
 
     @FXML
-    private void searchInvitationUser(ActionEvent event) {
-        String term = tf_invite_search.getText() == null ? "" : tf_invite_search.getText().trim();
-        if (term.length() < 3) {
-            setInviteError("Saisissez au moins 3 caractères pour rechercher un utilisateur.");
-            return;
-        }
-        setInviteError("");
-        setProgressVisible(true);
-        kazisafe.searchUser(term).enqueue(new retrofit2.Callback<List<User>>() {
-            @Override
-            public void onResponse(retrofit2.Call<List<User>> call, retrofit2.Response<List<User>> rspns) {
-                Platform.runLater(() -> {
-                    setProgressVisible(false);
-                    if (!rspns.isSuccessful() || rspns.body() == null) {
-                        setInviteError("La recherche d'utilisateurs a échoué.");
-                        return;
-                    }
-                    inviteUsers.setAll(rspns.body());
-                    if (rspns.body().isEmpty()) {
-                        setInviteError("Aucun utilisateur trouvé pour cette recherche.");
-                    }
-                });
-            }
-
-            @Override
-            public void onFailure(retrofit2.Call<List<User>> call, Throwable thrwbl) {
-                Platform.runLater(() -> {
-                    setProgressVisible(false);
-                    setInviteError("La recherche d'utilisateurs a échoué : " + thrwbl.getMessage());
-                });
-            }
-        });
-    }
-
-    @FXML
     private void sendInvitation(ActionEvent event) {
         if (invitationLoading) {
             return;
         }
-        String userId = invitedUser == null ? null : invitedUser.getUid();
         String roleName = cbx_invite_role.getValue();
         String region = cbx_invite_region.getValue();
         String invited = tf_invite_email.getText();
         String inviter = tf_inviter_email.getText();
-        String validation = TenantInvitationPolicy.validate(userId, roleName, region, invited, inviter);
+        String validation = TenantInvitationPolicy.validate(roleName, region, invited, inviter);
         if (validation != null) {
             setInviteError(validation);
             return;
         }
 
         TenantInvitationRequest request = new TenantInvitationRequest();
-        request.invitedUserId = userId;
         request.invitedEmail = invited.trim();
         request.inviterEmail = inviter.trim();
         request.roleName = TenantInvitationPolicy.validateRole(roleName);
@@ -738,13 +659,9 @@ public class AgentController implements Initializable {
     }
 
     private void clearInvitationForm() {
-        invitedUser = null;
-        inviteUsers.clear();
         selectedInvitePermissionIds.clear();
-        tf_invite_search.clear();
         tf_invite_email.clear();
         ta_invite_message.clear();
-        lbl_invite_selection.setText("Aucun utilisateur sélectionné");
         updateInvitePermissionCount();
         lst_invite_permissions.setItems(invitePermissions);
         lst_invite_permissions.refresh();

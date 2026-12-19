@@ -43,12 +43,11 @@ class TenantInvitationPolicyTest {
         assertEquals("Kinshasa", TenantInvitationPolicy.normalizeRegion(" kinshasa "));
         assertEquals("Nouveau site", TenantInvitationPolicy.normalizeRegion("nouveau site"));
         assertEquals(null, TenantInvitationPolicy.validate(
-                "u1", "Manager", "Kinshasa", "invitee@example.com", "boss@example.com"));
+                "Manager", "Kinshasa", "invitee@example.com", "boss@example.com"));
+        assertEquals(null, TenantInvitationPolicy.validate(
+                "Manager", "Kinshasa", "invitee@example.com", "boss@example.com"));
         assertTrue(TenantInvitationPolicy.validate(
-                "", "Manager", "Kinshasa", "invitee@example.com", "boss@example.com")
-                .contains("Sélectionnez"));
-        assertTrue(TenantInvitationPolicy.validate(
-                "u1", "Administrator", "Kinshasa", "invitee@example.com", "boss@example.com")
+                "Administrator", "Kinshasa", "invitee@example.com", "boss@example.com")
                 .contains("rôle"));
     }
 

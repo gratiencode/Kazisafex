@@ -126,11 +126,7 @@ public final class TenantInvitationPolicy {
     }
 
     /** Première erreur de validation bloquante, ou {@code null} si tout est valide. */
-    public static String validate(String userId, String roleName, String region,
-            String invitedEmail, String inviterEmail) {
-        if (userId == null || userId.isBlank()) {
-            return "Sélectionnez l'utilisateur à inviter dans la liste.";
-        }
+    public static String validate(String roleName, String region, String invitedEmail, String inviterEmail) {
         if (validateRole(roleName) == null) {
             return "Choisissez un rôle invitable (les rôles plateforme sont exclus).";
         }

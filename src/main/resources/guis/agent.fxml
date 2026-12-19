@@ -221,25 +221,17 @@
             <content>
               <AnchorPane minHeight="0.0" minWidth="0.0" prefHeight="466.0" prefWidth="745.0" style="-fx-background-color: #ffffff; -fx-background-radius: 12;">
                 <children>
-                  <!-- Recherche d'utilisateur et récapitulatif de la sélection -->
-                  <TextField fx:id="tf_invite_search" layoutX="14.0" layoutY="10.0" onAction="#searchInvitationUser" prefHeight="26.0" prefWidth="250.0" promptText="Rechercher un utilisateur (3 caractères min.)" />
-                  <Button layoutX="270.0" layoutY="10.0" mnemonicParsing="false" onAction="#searchInvitationUser" prefHeight="26.0" prefWidth="84.0" style="-fx-background-color: #44cef5;" text="Chercher" textFill="WHITE" />
-                  <Label fx:id="lbl_invite_selection" layoutX="365.0" layoutY="14.0" prefHeight="22.0" prefWidth="365.0" style="-fx-text-fill: #64748b;" text="Aucun utilisateur sélectionné" />
-
-                  <!-- Résultats de recherche -->
-                  <ListView fx:id="lst_invite_users" layoutX="14.0" layoutY="46.0" prefHeight="166.0" prefWidth="250.0" style="-fx-background-radius: 12; -fx-border-color: #44cef5; -fx-border-radius: 12;" />
-
-                  <!-- Rôle, région, emails et message -->
-                  <ComboBox fx:id="cbx_invite_role" layoutX="280.0" layoutY="46.0" prefHeight="26.0" prefWidth="150.0" promptText="Rôle" />
-                  <ComboBox fx:id="cbx_invite_region" editable="true" layoutX="440.0" layoutY="46.0" prefHeight="26.0" prefWidth="150.0" promptText="Région (modifiable)" />
-                  <TextField fx:id="tf_invite_email" layoutX="280.0" layoutY="82.0" prefHeight="26.0" prefWidth="310.0" promptText="Email de l'invité" />
-                  <TextField fx:id="tf_inviter_email" layoutX="280.0" layoutY="116.0" prefHeight="26.0" prefWidth="310.0" promptText="Votre email professionnel" />
-                  <TextArea fx:id="ta_invite_message" layoutX="280.0" layoutY="150.0" prefHeight="62.0" prefWidth="310.0" promptText="Message personnel (optionnel)" wrapText="true" />
+                  <Label layoutX="14.0" layoutY="8.0" prefHeight="30.0" prefWidth="480.0" style="-fx-text-fill: #475569;" text="Invitez une personne par e-mail, même si elle n'a pas encore de compte." wrapText="true" />
+                  <TextField fx:id="tf_invite_email" layoutX="14.0" layoutY="39.0" prefHeight="26.0" prefWidth="470.0" promptText="Adresse e-mail du membre" />
+                  <ComboBox fx:id="cbx_invite_role" layoutX="14.0" layoutY="75.0" prefHeight="26.0" prefWidth="150.0" promptText="Rôle" />
+                  <ComboBox fx:id="cbx_invite_region" editable="true" layoutX="176.0" layoutY="75.0" prefHeight="26.0" prefWidth="150.0" promptText="Région (modifiable)" />
+                  <TextField fx:id="tf_inviter_email" layoutX="14.0" layoutY="111.0" prefHeight="26.0" prefWidth="470.0" promptText="Votre email professionnel" />
+                  <TextArea fx:id="ta_invite_message" layoutX="14.0" layoutY="147.0" prefHeight="66.0" prefWidth="470.0" promptText="Message personnel (optionnel)" wrapText="true" />
 
                   <!-- Ressources REST -->
-                  <TextField fx:id="tf_invite_perm_search" layoutX="600.0" layoutY="46.0" prefHeight="26.0" prefWidth="131.0" promptText="Filtrer ressources" />
-                  <ListView fx:id="lst_invite_permissions" layoutX="600.0" layoutY="80.0" prefHeight="132.0" prefWidth="131.0" style="-fx-background-radius: 12; -fx-border-color: #44cef5; -fx-border-radius: 12;" />
-                  <Label fx:id="lbl_invite_perm_count" layoutX="600.0" layoutY="216.0" prefHeight="18.0" prefWidth="131.0" style="-fx-font-size: 11px; -fx-text-fill: #64748b;" text="0 ressources sélectionnées" />
+                  <TextField fx:id="tf_invite_perm_search" layoutX="510.0" layoutY="39.0" prefHeight="26.0" prefWidth="221.0" promptText="Filtrer ressources" />
+                  <ListView fx:id="lst_invite_permissions" layoutX="510.0" layoutY="73.0" prefHeight="130.0" prefWidth="221.0" style="-fx-background-radius: 12; -fx-border-color: #44cef5; -fx-border-radius: 12;" />
+                  <Label fx:id="lbl_invite_perm_count" layoutX="510.0" layoutY="206.0" prefHeight="18.0" prefWidth="221.0" style="-fx-font-size: 11px; -fx-text-fill: #64748b;" text="0 ressources sélectionnées" />
 
                   <!-- Validation et actions -->
                   <Label fx:id="lbl_invite_error" layoutX="14.0" layoutY="222.0" prefHeight="20.0" prefWidth="450.0" style="-fx-text-fill: #b45309; -fx-font-size: 11px;" text="" />

@@ -18,6 +18,19 @@ rm -rf "$INPUT" "$DEST"
 mkdir -p "$INPUT"
 cp "$JAR" "$INPUT/"
 
+case "$(uname -s)" in
+  Linux)
+    zip -q -d "$INPUT/$(basename "$JAR")" '*.dll'
+    ;;
+  CYGWIN*|MINGW*|MSYS*|Windows_NT)
+    zip -q -d "$INPUT/$(basename "$JAR")" '*.so'
+    ;;
+  *)
+    echo "Plateforme non prise en charge : $(uname -s)" >&2
+    exit 1
+    ;;
+esac
+
 jpackage \
   --type app-image \
   --name Kazisafex \
@@ -25,6 +38,7 @@ jpackage \
   --main-jar "$(basename "$JAR")" \
   --main-class com.endeleya.kazisafex.Main \
   --java-options '--enable-native-access=ALL-UNNAMED' \
+  --jlink-options '--strip-native-commands --strip-debug --no-man-pages --no-header-files --compress=zip-9' \
   --dest "$DEST"
 
 echo "Image applicative : $DEST/Kazisafex"
